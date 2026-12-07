@@ -42,7 +42,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .fmenu input { accent-color: var(--blue); margin: 0; }
 
 /* Measure cards (click one to show it below) */
-.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .card .lab { font-size: 12px; color: var(--text-2); }
 .mrow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
 .mrow i { flex: none; width: 10px; height: 10px; border-radius: 50%; align-self: center; }
@@ -58,7 +58,8 @@ th { color: var(--text-2); font-weight: 600; }
 .note { font-size: 12px; }
 
 /* Narrower screens: stack things */
-@media (max-width: 1080px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1080px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } }
 @media (max-width: 560px) {
   h1 { font-size: 22px; }
@@ -131,7 +132,7 @@ header a { color: #fff; }
 /*__SHARED_JS__*/
 /* 1. DATA AND SMALL TOOLS
    B is the bundle of data from data_processing/step3_make_bundle.py (benchmark_bundle.json):
-   months, practices, the four measures as month x practice grids, the ICB group, breakdown. */
+   months, practices, the five measures as month x practice grids, the ICB group, breakdown. */
 const B = /*__DATA__*/null;
 const months = B.months;
 // The practices being looked at (SEL), each drawn in its own colour; ME is the first, NAME
@@ -145,12 +146,13 @@ const shortName = i => B.practices[i][1].replace(/\s+(medical practice|medical c
 
 /* ================================================================ 2. MEASURES AND COMPARISON GROUPS */
 const MEAS = {
+  total: { label: "Appointments", pct: false },
   rate: { label: "Appointments per 1,000 patients", pct: false },
   dna:  { label: "Did not attend (DNA)", pct: true },
   same: { label: "Booked same day", pct: true },
   f2f:  { label: "Face-to-face", pct: true },
 };
-// Show a figure: percentages to 1 decimal place, per 1,000 as a whole number. Exact halves
+// Show a figure: percentages to 1 decimal place, appointments and per 1,000 as whole numbers. Exact halves
 // round up (12.25% -> 12.3%); the tiny 1e-9 stops computer arithmetic tipping them down.
 const fmt = (meas, v) => v == null ? "–" : MEAS[meas].pct ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%"
   : nf.format(Math.round(v + 1e-9));
@@ -237,6 +239,8 @@ function filteredValue(meas, i, m) {
     den += n;
     if (own) { if (v[skip] === want) num += n; if (own[2](FD[skip].values[v[skip]])) unk += n; }
   }
+  // appointments: the filtered ones, if the practice has enough appointments in all
+  if (meas === "total") return all < r.minAppts ? null : den;
   if (meas === "rate") {
     // the practice checks use all its appointments; the rate counts only the filtered ones
     const list = CUBE.list[i] && CUBE.list[i][m];

@@ -30,7 +30,7 @@ const WEB_TOPIC = {
       months: N.months,
       practices: P.map(p => [p[0], p[1]]),
       self: home, choices: picks, icb: members,
-      rate: N.rate, dna: N.dna, same: N.same, f2f: N.f2f,
+      total: N.total, rate: N.rate, dna: N.dna, same: N.same, f2f: N.f2f,
       rules: N.rules, defs: N.defs, dates: N.dates,
       __note: elsewhere.length ? `The ICB comparison is with ${N.icbs[icb]} ICB (the first practice's), `
         + `including for ${andList(elsewhere)}.` : "",

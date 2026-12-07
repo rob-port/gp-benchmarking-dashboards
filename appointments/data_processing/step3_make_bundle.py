@@ -12,9 +12,9 @@ output: data/appointments/cleaned/benchmark_bundle.json
 Description:
 Works out everything the benchmarking page shows, for how one practice compares with
 every practice in England and every practice in its ICB, month by month:
-    appointments per 1,000 registered patients, DNA rate,
+    appointments, appointments per 1,000 registered patients, DNA rate,
     share booked on the same day, share face-to-face
-1. Gives every practice-month a list size, and works out the four measures, leaving out
+1. Gives every practice-month a list size, and works out the five measures, leaving out
    practice-months that break the fairness rules (Section 1).
 2. Finds the ICB group and the practices for the page's Practice drop-down.
 3. Adds the mode x wait x status x staff x slot category breakdown for the ICB, for the page's filters.
@@ -172,7 +172,7 @@ class AllBreakdown:
 # works out medians, ranks and the filtered figures.
 
 def prepare(summary_csv: Path, lists_csv: Path | None):
-    """4a-4c. Every practice-month with its list size and the four measures."""
+    """4a-4c. Every practice-month with its list size and the five measures."""
     # 4a. Read the every-practice summary and list every month it covers
     s = pd.read_csv(summary_csv, dtype={"GP_CODE": str})
     s["GP_CODE"] = s["GP_CODE"].str.upper()
@@ -195,9 +195,10 @@ def prepare(summary_csv: Path, lists_csv: Path | None):
         print(f"Note: {LIST_SIZES.name} not found, so 'appointments per 1,000 patients' is left out "
               "(run patients/data_processing/step2_read_files.py)")
 
-    # 4c. The four measures for every practice-month. A figure is left blank (so the practice
+    # 4c. The five measures for every practice-month. A figure is left blank (so the practice
     # is left out of that month's comparison) when it breaks the fairness rules in Section 1.
     ok = s["TOTAL"] >= MIN_APPTS
+    s["total"] = s["TOTAL"].where(ok)
     rate = s["TOTAL"] / s["LIST"] * 1000
     s["rate"] = rate.where(ok & (s["LIST"] >= MIN_LIST) & rate.between(*RATE_RANGE))
     for k, m in measures.SHARES.items():   # dna, same, f2f
@@ -216,9 +217,11 @@ def for_page(w, nd):
 
 
 def measure_grids(s, months, codes) -> dict:
-    """The four measures as grids. Enough decimal places that rounding again for display (to a
-    whole number, or a percentage to 1 place) gives the same answer as rounding the exact figure."""
-    return {"rate": for_page(grid(s, months, codes, "rate"), 5), "dna": for_page(grid(s, months, codes, "dna"), 8),
+    """The five measures as grids: the appointments as whole numbers, and the others with enough
+    decimal places that rounding again for display (to a whole number, or a percentage to 1
+    place) gives the same answer as rounding the exact figure."""
+    total = [[None if pd.isna(v) else int(v) for v in row] for row in grid(s, months, codes, "total").to_numpy()]
+    return {"total": total, "rate": for_page(grid(s, months, codes, "rate"), 5), "dna": for_page(grid(s, months, codes, "dna"), 8),
             "same": for_page(grid(s, months, codes, "same"), 8), "f2f": for_page(grid(s, months, codes, "f2f"), 8)}
 
 
@@ -286,7 +289,7 @@ def build_bundle(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path 
 def write_web(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path | None) -> None:
     """The website's data (see common/web_data.py):
     national.json   months; practices as [code, name, ICB code]; icbs {code: short name}; the
-                    four measures' grids; rules; defs; dims (the filters' values, numbered the
+                    five measures' grids; rules; defs; dims (the filters' values, numbered the
                     same in every ICB file, or None without the breakdown); dates
     icb/<code>.json for each of the ICB's practices: data {practice number: one list per month
                     of [combination, count, ...]} and list {practice number: list size per month}

@@ -3,6 +3,7 @@ The appointments measures: the one place they're defined. step2_read_zips.py cou
 step3_make_bundle.py works them out for every practice-month (and puts these definitions in
 the bundle), and the benchmarking page uses the same definitions when the filters are on.
 
+    total  appointments: all appointments in the month (any status, mode, wait)
     rate   appointments per 1,000 registered patients: all appointments (any status, mode,
            wait) / list size x 1,000
     dna    did not attend: appointments with APPT_STATUS "DNA" / all appointments

@@ -59,7 +59,7 @@ PAGES = {
                       "List size and how it has changed, and the share of patients aged under 15 and 65 and over, "
                       "with filters by sex and age group."),
     "appointments.html": ("appointments", "Appointments Benchmarking", "Appointments",
-                          "Appointments per 1,000 patients, did-not-attend rate, same-day booking and face-to-face "
+                          "Number of appointments, appointments per 1,000 patients, did-not-attend rate, same-day booking and face-to-face "
                           "share, with filters by mode, wait, staff type and slot category."),
     "workforce.html": ("workforce", "Workforce Benchmarking", "Workforce",
                        "GP, nurse, direct patient care and admin staff per 10,000 patients, patients per GP, "

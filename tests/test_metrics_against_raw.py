@@ -97,7 +97,8 @@ class AppointmentsAgainstRaw(unittest.TestCase):
             with self.subTest(practice=code):
                 r = raw[raw["GP_CODE"] == code]
                 total = r["N"].sum()
-                expect = {"rate": total / lists[code] * 1000,
+                expect = {"total": total,
+                          "rate": total / lists[code] * 1000,
                           "dna": r.loc[r["APPT_STATUS"] == "DNA", "N"].sum() / total,
                           "same": r.loc[wait[r.index] == "Same Day", "N"].sum() / total,
                           "f2f": r.loc[r["APPT_MODE"] == "Face-to-Face", "N"].sum() / total}

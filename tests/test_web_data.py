@@ -107,7 +107,7 @@ class AppointmentsTests(unittest.TestCase):
 
     def test_practices_and_measures(self):
         self.assertEqual([p[:2] for p in self.n["practices"]], self.b["practices"])
-        for k in ["rate", "dna", "same", "f2f", "rules", "defs"]:
+        for k in ["total", "rate", "dna", "same", "f2f", "rules", "defs"]:
             self.assertEqual(self.n[k], self.b[k], k)
 
     def test_icb_group_and_name(self):
