@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<script>
+window.SITE_COUNT = (path, title, event) => {
+  const go = () => window.goatcounter && window.goatcounter.count && window.goatcounter.count({ path, title, event });
+  document.readyState === "complete" ? go() : addEventListener("load", go);
+};
+SITE_COUNT(location.pathname, document.title, false);
+</script>
+<script data-goatcounter="https://gp-benchmarking.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}'
+        async src="https://gc.zgo.at/count.js"></script>
+<title>Privacy · GP practice benchmarking</title>
+<style>
+/* ================================================================ SHARED STYLE
+   The same in every benchmarking page: common/dashboard_shared.css, built into each page by
+   common/dashboard.py where the template says SHARED_CSS (each page's own rules come after,
+   so they can change these). Light design in NHS identity colours (light mode only).
+
+   Colours. The practice is always NHS blue; when more practices are shown, the next are dark
+   orange, pink and dark green. These are at least 3:1 against white, the first two stay apart
+   for red-green colour blindness, and none is close to the black median line or the grey of the
+   other practices. Data-quality states have their own colours (always with a symbol and a word),
+   so none of them looks like a practice. */
+:root {
+  --bg: #f0f4f5;       /* page background (NHS grey 5) */
+  --card: #ffffff;     /* panels and cards */
+  --text: #212b32;     /* main text, medians (NHS black) */
+  --text-2: #4c6272;   /* secondary text, labels (NHS dark grey) */
+  --line: #d8dde0;     /* borders, grid lines, chart axes (NHS pale grey) */
+  --soft: #e8edee;     /* table group rows (NHS grey 4) */
+  --grey: #768692;     /* other practices, comparator, middle-half band, "Unknown" (NHS mid grey) */
+  --blue: #005eb8;     /* our practice, header, selected buttons, links (NHS blue) */
+  --second: #b35600;   /* the second practice when both are shown (dark orange, 4.9:1 on white) */
+  --third: #ae2573;    /* a third practice (NHS pink) */
+  --fourth: #006747;   /* a fourth practice (NHS dark green) */
+  --good: #007f3b; --warning: #ffb81c; --serious: #7c2855; --critical: #d5281b;   /* data quality */
+  --font: Frutiger, "Frutiger W01", Arial, Helvetica, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* hidden things stay hidden, whatever their display style */
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.45; margin: 0; }
+b { font-weight: 600; color: var(--text); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+.panel, .toolbar, .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.eyebrow, .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+h1 { font-size: 26px; line-height: 1.15; margin: 2px 0 4px; }
+.sub, .meta { color: var(--text-2); }
+.meta { font-size: 13px; text-align: right; max-width: 70ch; }
+.dates { font-size: 12px; }   /* "Data published ... · Page built ..." in the header */
+.ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.seg button { font: inherit; font-size: 13px; background: var(--card); color: var(--text-2); border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+h2 { font-size: 16px; margin: 0; }
+.card { font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.card .val { font-size: 26px; font-weight: 700; }
+.card .cmp { font-size: 12.5px; color: var(--text-2); }
+.card .pos { font-size: 12.5px; font-weight: 600; min-height: 1.4em; }
+.card .spark { height: 40px; margin-top: 4px; }
+.card .hint { font-size: 11px; color: var(--text-2); min-height: 1.3em; }
+/* With several practices shown, each gets a row in the card: colour, name, figure, position */
+.card .val.multi { font-size: 13px; font-weight: 400; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
+.charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 20px; }
+.charts > div { min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.legend i.ln { height: 0; border-top: 2.5px solid; vertical-align: 3px; }
+.legend i.dash { border-top: 2px dashed; }
+summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+.tablewrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+tr.me td { font-weight: 700; color: var(--blue); }
+i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.code, .note { color: var(--text-2); }
+.toolbar { box-shadow: 0 2px 4px rgba(33,43,50,.06); }
+
+/* ================================================================ WEB: the practice picker
+   Only in the website's pages (common/dashboard.py render_web_page); see dashboard_web.js. */
+.picker { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pk-chips { display: contents; list-style: none; }
+.pk-chip { display: inline-flex; align-items: center; gap: 7px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 13px; max-width: 100%; }
+.pk-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-chip i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pk-x { font: inherit; font-size: 16px; line-height: 1; border: 0; background: none; color: var(--text-2); cursor: pointer;
+  padding: 0 4px; border-radius: 50%; }
+.pk-x:hover { color: var(--text); background: var(--line); }
+.pk-search { position: relative; flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.pk-search input { font: inherit; font-size: 13px; width: 100%; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+.pk-search input:focus-visible, .pk-x:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pk-search input:disabled { background: var(--bg); }
+#pkList { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 16px rgba(33,43,50,.15);
+  max-height: 340px; overflow-y: auto; }
+#pkList li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+#pkList li[aria-selected="true"], #pkList li:hover { background: color-mix(in srgb, var(--blue) 12%, var(--card)); }
+.pk-icb { display: block; font-size: 11.5px; color: var(--text-2); }
+.pk-note { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.pk-note:empty { display: none; }
+.pk-note.err { color: var(--critical); font-weight: 600; }
+
+/* ================================================================ WEB: the site's links and footer
+   (site/build.py; also on the site's own pages) */
+.sitenav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; font-size: 13px; }
+.sitenav .home { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+.sitenav a { color: var(--blue); }
+.sitenav a[aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: none; }
+.sitefoot { max-width: 1320px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+  font-size: 12px; color: var(--text-2); }
+.sitefoot p { margin: 4px 0; max-width: 110ch; }
+.sitefoot a { color: var(--blue); }
+
+.panel h1 { color: var(--text); } .panel p { max-width: 75ch; }
+</style>
+<div class="wrap">
+  <nav class="sitenav" aria-label="Site"><a class="home" href="./">GP practice benchmarking</a><a href="patients.html" data-keep>Patients</a><a href="appointments.html" data-keep>Appointments</a><a href="workforce.html" data-keep>Workforce</a></nav>
+  <section class="panel" style="padding:18px 20px;max-width:80ch">
+    <h1>Privacy</h1>
+    <p>This site doesn't use cookies and doesn't ask for any personal information.</p>
+    <p>This site counts visits with <a href="https://www.goatcounter.com/">GoatCounter</a>, which doesn't
+  use cookies. It counts which pages are opened and which practice codes are looked at on the dashboards, with
+  the kind of browser and screen, the country, and the website you came from, so we can see how the site is
+  used. It doesn't keep anything that identifies you. See
+  <a href="https://www.goatcounter.com/help/privacy">GoatCounter's privacy policy</a>.</p>
+    <p>The practices you pick are kept in the page's address, so that you can bookmark or share a view;
+      they're not stored anywhere else. The figures are NHS England's published statistics about GP practices,
+      not about patients.</p>
+  </section>
+</div>
+<footer class="sitefoot"><p>Sources: <a href="https://digital.nhs.uk/data-and-information/publications/statistical/patients-registered-at-a-gp-practice" rel="noopener">NHS England, Patients Registered at a GP Practice</a>; <a href="https://digital.nhs.uk/data-and-information/publications/statistical/appointments-in-general-practice" rel="noopener">NHS England, Appointments in General Practice</a>; <a href="https://digital.nhs.uk/data-and-information/publications/statistical/general-and-personal-medical-services" rel="noopener">NHS England, General Practice Workforce</a>; <a href="https://www.odsdatasearchandexport.nhs.uk/" rel="noopener">NHS England Organisation Data Service</a>; <a href="https://fingertips.phe.org.uk/" rel="noopener">OHID Fingertips (IMD 2025)</a>; <a href="https://postcodes.io/" rel="noopener">postcodes.io (ONS Postcode Directory)</a>. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener">Open Government Licence v3.0</a>. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Source: Office for National Statistics.</p><p>Figures are as NHS England publishes them; this site is not an official NHS publication. <a href="privacy.html">Privacy</a> · <a href="./">All dashboards</a></p></footer>

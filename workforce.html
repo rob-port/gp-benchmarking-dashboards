@@ -1,0 +1,1151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<script>
+window.SITE_COUNT = (path, title, event) => {
+  const go = () => window.goatcounter && window.goatcounter.count && window.goatcounter.count({ path, title, event });
+  document.readyState === "complete" ? go() : addEventListener("load", go);
+};
+SITE_COUNT(location.pathname, document.title, false);
+</script>
+<script data-goatcounter="https://gp-benchmarking.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}'
+        async src="https://gc.zgo.at/count.js"></script>
+<title>Workforce Benchmarking</title>
+<style>
+/* ================================================================ SHARED STYLE
+   The same in every benchmarking page: common/dashboard_shared.css, built into each page by
+   common/dashboard.py where the template says SHARED_CSS (each page's own rules come after,
+   so they can change these). Light design in NHS identity colours (light mode only).
+
+   Colours. The practice is always NHS blue; when more practices are shown, the next are dark
+   orange, pink and dark green. These are at least 3:1 against white, the first two stay apart
+   for red-green colour blindness, and none is close to the black median line or the grey of the
+   other practices. Data-quality states have their own colours (always with a symbol and a word),
+   so none of them looks like a practice. */
+:root {
+  --bg: #f0f4f5;       /* page background (NHS grey 5) */
+  --card: #ffffff;     /* panels and cards */
+  --text: #212b32;     /* main text, medians (NHS black) */
+  --text-2: #4c6272;   /* secondary text, labels (NHS dark grey) */
+  --line: #d8dde0;     /* borders, grid lines, chart axes (NHS pale grey) */
+  --soft: #e8edee;     /* table group rows (NHS grey 4) */
+  --grey: #768692;     /* other practices, comparator, middle-half band, "Unknown" (NHS mid grey) */
+  --blue: #005eb8;     /* our practice, header, selected buttons, links (NHS blue) */
+  --second: #b35600;   /* the second practice when both are shown (dark orange, 4.9:1 on white) */
+  --third: #ae2573;    /* a third practice (NHS pink) */
+  --fourth: #006747;   /* a fourth practice (NHS dark green) */
+  --good: #007f3b; --warning: #ffb81c; --serious: #7c2855; --critical: #d5281b;   /* data quality */
+  --font: Frutiger, "Frutiger W01", Arial, Helvetica, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* hidden things stay hidden, whatever their display style */
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.45; margin: 0; }
+b { font-weight: 600; color: var(--text); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+.panel, .toolbar, .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.eyebrow, .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+h1 { font-size: 26px; line-height: 1.15; margin: 2px 0 4px; }
+.sub, .meta { color: var(--text-2); }
+.meta { font-size: 13px; text-align: right; max-width: 70ch; }
+.dates { font-size: 12px; }   /* "Data published ... · Page built ..." in the header */
+.ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.seg button { font: inherit; font-size: 13px; background: var(--card); color: var(--text-2); border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+h2 { font-size: 16px; margin: 0; }
+.card { font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.card .val { font-size: 26px; font-weight: 700; }
+.card .cmp { font-size: 12.5px; color: var(--text-2); }
+.card .pos { font-size: 12.5px; font-weight: 600; min-height: 1.4em; }
+.card .spark { height: 40px; margin-top: 4px; }
+.card .hint { font-size: 11px; color: var(--text-2); min-height: 1.3em; }
+/* With several practices shown, each gets a row in the card: colour, name, figure, position */
+.card .val.multi { font-size: 13px; font-weight: 400; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
+.charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 20px; }
+.charts > div { min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.legend i.ln { height: 0; border-top: 2.5px solid; vertical-align: 3px; }
+.legend i.dash { border-top: 2px dashed; }
+summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+.tablewrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+tr.me td { font-weight: 700; color: var(--blue); }
+i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.code, .note { color: var(--text-2); }
+.toolbar { box-shadow: 0 2px 4px rgba(33,43,50,.06); }
+
+/* ================================================================ WEB: the practice picker
+   Only in the website's pages (common/dashboard.py render_web_page); see dashboard_web.js. */
+.picker { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pk-chips { display: contents; list-style: none; }
+.pk-chip { display: inline-flex; align-items: center; gap: 7px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 13px; max-width: 100%; }
+.pk-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-chip i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pk-x { font: inherit; font-size: 16px; line-height: 1; border: 0; background: none; color: var(--text-2); cursor: pointer;
+  padding: 0 4px; border-radius: 50%; }
+.pk-x:hover { color: var(--text); background: var(--line); }
+.pk-search { position: relative; flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.pk-search input { font: inherit; font-size: 13px; width: 100%; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+.pk-search input:focus-visible, .pk-x:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pk-search input:disabled { background: var(--bg); }
+#pkList { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 16px rgba(33,43,50,.15);
+  max-height: 340px; overflow-y: auto; }
+#pkList li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+#pkList li[aria-selected="true"], #pkList li:hover { background: color-mix(in srgb, var(--blue) 12%, var(--card)); }
+.pk-icb { display: block; font-size: 11.5px; color: var(--text-2); }
+.pk-note { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.pk-note:empty { display: none; }
+.pk-note.err { color: var(--critical); font-weight: 600; }
+
+/* ================================================================ WEB: the site's links and footer
+   (site/build.py; also on the site's own pages) */
+.sitenav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; font-size: 13px; }
+.sitenav .home { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+.sitenav a { color: var(--blue); }
+.sitenav a[aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: none; }
+.sitefoot { max-width: 1320px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+  font-size: 12px; color: var(--text-2); }
+.sitefoot p { margin: 4px 0; max-width: 110ch; }
+.sitefoot a { color: var(--blue); }
+
+/* ================================================================ STYLE
+   Light design in NHS identity colours (light mode only). The practice is always NHS blue;
+   every other practice, the comparator and the "middle half" band are grey.
+   Data-quality states use four status colours, always with a symbol and a word.
+   The colours and the rules every benchmarking page shares are in common/dashboard_shared.css. */
+
+/* Page heading: an NHS blue band */
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; justify-content: space-between;
+  background: var(--blue); color: #fff; border-radius: 8px; padding: 18px 20px; }
+header .eyebrow, header .sub, header .meta { color: rgba(255,255,255,.88); }
+header b, header a { color: #fff; }
+
+/* Toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 12px 14px; position: sticky; top: 0; z-index: 5; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+a { color: var(--blue); }
+
+/* Panels */
+.panel { padding: 14px 16px 12px; min-width: 0; scroll-margin-top: 90px; }
+.ptitle { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: flex-end; margin-bottom: 8px; }
+h3 { margin: 0 0 4px; }
+.ptitle p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; max-width: 95ch; }
+.pctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+
+/* Measure cards (click one to show it below) */
+.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.card .lab { font-size: 12px; color: var(--text-2); min-height: 2.9em; }
+.card .est { min-height: 1.4em; }
+/* (cards are narrow here, so the position always goes on its own line under the figure) */
+.mrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; }
+.mrow i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.mrow .mn { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow b { font-size: 18px; font-weight: 700; }
+.mrow .mp { grid-column: 2 / -1; font-size: 11.5px; color: var(--text-2); text-align: right; white-space: nowrap; }
+
+/* Charts, legends, tables */
+.chart { width: 100%; height: 360px; }
+details { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+th.l, td.l { text-align: left; }
+th { color: var(--text-2); font-weight: 600; position: sticky; top: 0; background: var(--card); }
+tr.grp td { color: var(--text); font-weight: 600; background: var(--soft); text-align: left; }
+tr.total td { font-weight: 600; }
+.scroll { max-height: 460px; overflow: auto; }
+.note { font-size: 12px; margin: 6px 0 0; }
+.big { font-size: 15px; }
+
+/* Data-quality chips: colour + symbol + word, never colour alone */
+.q { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; white-space: nowrap; }
+.q::before { content: attr(data-s); font-weight: 700; }
+.q0::before { color: var(--good); } .q1::before { color: var(--warning); } .q2::before { color: var(--serious); } .q3::before { color: var(--critical); }
+.flagtxt { color: var(--critical); font-size: 12px; }
+.same { color: var(--text); font-weight: 700; font-size: 12px; }
+
+@media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } .toolbar { position: static; } }
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 10px 11px 6px; }
+  .card .val { font-size: 22px; }
+  .card .spark { height: 30px; }
+}
+</style>
+
+<!-- ================================================================ PAGE LAYOUT
+     Empty boxes with ids; the script below fills them in. -->
+<div class="wrap">
+<nav class="sitenav" aria-label="Site"><a class="home" href="./">GP practice benchmarking</a><a href="patients.html" data-keep>Patients</a><a href="appointments.html" data-keep>Appointments</a><a href="workforce.html" data-keep aria-current="page">Workforce</a></nav>
+  <header>
+    <div>
+      <div class="eyebrow">GP workforce benchmarking · <span id="eyebrow"></span></div>
+      <h1 id="title"></h1>
+      <div class="sub" id="subtitle"></div>
+    </div>
+    <div class="meta">
+      <div><b id="rangeAll"></b></div>
+      <div><a href="https://digital.nhs.uk/data-and-information/publications/statistical/general-and-personal-medical-services" target="_blank" rel="noopener">NHS England, General Practice Workforce</a></div>
+      <div class="dates" id="dates"></div>
+    </div>
+  </header>
+
+  <section class="picker" id="picker" aria-label="Practices">
+    <div class="pk-row">
+      <span class="label">Practices</span>
+      <ul class="pk-chips" id="pkChips"></ul>
+      <div class="pk-search">
+        <input id="pkInput" type="search" role="combobox" aria-label="Add a practice" aria-autocomplete="list"
+               aria-expanded="false" aria-controls="pkList" autocomplete="off" spellcheck="false">
+        <ul id="pkList" role="listbox" aria-label="Matching practices" hidden></ul>
+      </div>
+    </div>
+    <p class="pk-note" id="pkNote" role="status"></p>
+  </section>
+
+
+  <section class="toolbar" aria-label="Choose what to compare">
+    <div class="ctl"><label class="label" for="subjSel">Practice</label><select id="subjSel"></select></div>
+    <div class="ctl"><span class="label" id="cmpL">Compare with</span>
+      <div class="seg" role="group" aria-labelledby="cmpL" id="segCmp">
+        <button type="button" data-v="local" id="cmpLocal"></button><button type="button" data-v="icb" id="cmpIcb"></button><button type="button" data-v="england">England</button>
+      </div>
+    </div>
+    <div class="ctl"><label class="label" for="monthSel">Month</label><select id="monthSel"></select></div>
+    <div class="ctl"><span class="label" id="qualL">Comparator practices</span>
+      <div class="seg" role="group" aria-labelledby="qualL" id="segQual">
+        <button type="button" data-v="strict">Leave out estimated and flagged</button><button type="button" data-v="all">All with data</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="cards" id="cards" aria-label="Measures"></section>
+
+  <section class="panel" id="ratios" aria-labelledby="detailH">
+    <div class="ptitle">
+      <div><h2 id="detailH"></h2><p id="detailSub"></p></div>
+      <div class="pctl" id="gpdefWrap"><div class="ctl"><span class="label" id="gpdefL">GP definition</span>
+        <div class="seg" role="group" aria-labelledby="gpdefL" id="segGpdef">
+          <button type="button" data-v="gpq">Qualified (excl. trainees and locums)</button><button type="button" data-v="gpexl">Incl. trainees</button><button type="button" data-v="gpextg">Incl. locums</button><button type="button" data-v="gp">All GPs</button>
+        </div></div></div>
+    </div>
+    <div class="charts">
+      <div><h3 class="label">Over time</h3><div id="trendChart" class="chart"></div></div>
+      <div><h3 class="label" id="rankH"></h3><div id="rankChart" class="chart"></div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="tablewrap" id="gpdefTable"></div>
+    <details><summary id="tableSum"></summary><div class="tablewrap scroll" id="table"></div></details>
+  </section>
+
+  <section class="panel" id="mix" aria-labelledby="mixH">
+    <div class="ptitle">
+      <div><h2 id="mixH">Role mix</h2><p id="mixSub"></p></div>
+      <div class="pctl">
+        <div class="ctl"><span class="label" id="mixKL">Staff</span><div class="seg" role="group" aria-labelledby="mixKL" id="segMixKind">
+          <button type="button" data-v="clinical">Clinical (GP, nurse, DPC)</button><button type="button" data-v="admin">Admin</button></div></div>
+        <div class="ctl"><span class="label" id="mixSL">Show</span><div class="seg" role="group" aria-labelledby="mixSL" id="segMixShow">
+          <button type="button" data-v="share">Share of FTE</button><button type="button" data-v="per10k">FTE per 10,000</button></div></div>
+      </div>
+    </div>
+    <div id="mixChart" class="chart" style="height:520px"></div>
+    <div class="legend" id="mixLegend"></div>
+    <details><summary>Show every role at <span id="roleWho"></span> as a table</summary><div class="tablewrap scroll" id="roleTable"></div></details>
+  </section>
+
+  <section class="panel" id="quality" aria-labelledby="qualH">
+    <div class="ptitle"><div><h2 id="qualH">Data quality</h2><p id="qualSub"></p></div></div>
+    <div class="tablewrap" id="qualGroup"></div>
+    <h3 class="label" style="margin-top:14px" id="qualHistH"></h3>
+    <div id="qualHist"></div>
+    <p class="note" id="qualNote"></p>
+  </section>
+
+  <section class="panel about" id="about">
+    <details><summary>About the data</summary><ul id="aboutList" class="note"></ul></details>
+  </section>
+</div>
+
+<footer class="sitefoot"><p>Sources: <a href="https://digital.nhs.uk/data-and-information/publications/statistical/general-and-personal-medical-services" rel="noopener">NHS England, General Practice Workforce</a>; <a href="https://www.odsdatasearchandexport.nhs.uk/" rel="noopener">NHS England Organisation Data Service</a>; <a href="https://fingertips.phe.org.uk/" rel="noopener">OHID Fingertips (IMD 2025)</a>; <a href="https://postcodes.io/" rel="noopener">postcodes.io (ONS Postcode Directory)</a>. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener">Open Government Licence v3.0</a>. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Source: Office for National Statistics.</p><p>Figures are as NHS England publishes them; this site is not an official NHS publication. <a href="privacy.html">Privacy</a> · <a href="./">All dashboards</a></p></footer>
+<script src="vendor/plotly-2.35.2.min.js"></script>
+<script type="text/plain" id="app">
+
+/* ================================================================ 1. DATA AND SMALL TOOLS
+   B is the bundle from workforce/data_processing/step4_make_bundle.py (workforce_bundle.json):
+     B.practices   [code, name, in the ICB (1/0), in the local authority (1/0), IMD 2025, ICB]
+     B.grids       month x practice: pts (registered patients); FTE as gpq (qualified GPs excl.
+                   trainees and locums), trn (GP trainees), loc (GP locums), nurse, dpc, admin; q (one
+                   character per staff group GP/Nurse/DPC/Admin: 0 provided, 1 partly estimated,
+                   2 fully estimated, 3 no data); flag ({practice number: sense-check reason})
+     B.subjects    the practices being benchmarked
+     B.mix         FTE by role category, for those practices and added up over each comparator group
+     B.roles       every role at those practices, FTE and headcount, month by month
+     B.meta.labels the names of the comparator groups and the practices together (subjects.py) */
+const B = window.__BUNDLE__;
+const META = B.meta, months = META.months, NM = months.length, P = B.practices, G = B.grids;
+const N = P.length, MIN = META.minList, ALL = P.map((_, i) => i);
+const L = META.labels, ICB = ALL.filter(i => P[i][2]), LOCAL = ALL.filter(i => P[i][3]);
+
+const longMonth = m => new Date(m + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+// "Charlotte Keel Medical Practice" -> "Charlotte Keel", for where space is short
+const shortName = s => s.replace(/\s+(medical practice|medical centre|medical center|health centre|surgery|practice)$/i, "");
+const f1 = v => v == null ? "–" : roundAway(v, 1).toFixed(1);
+const f0 = v => v == null ? "–" : nf.format(roundAway(v, 0));
+const signed = (v, d = 1) => { if (v == null) return "–"; const r = roundAway(v, d); return (r > 0 ? "+" : r < 0 ? "−" : "±") + Math.abs(r).toFixed(d); };
+
+
+/* ================================================================ 2. WHO IS BEING LOOKED AT, AND THE CHOICES */
+// The choices in the Practice drop-down: each practice; with two or more, all of them side by
+// side (a line, dot and bar each) and all of them added up (one figure)
+const many = B.subjects.length > 1, allName = B.subjects.length === 2 ? "Both practices" : `All ${B.subjects.length} practices`;
+const SUBJECTS = [...B.subjects.map(s => ({ key: s.code, code: s.code, name: s.name, idx: [s.i] })),
+  ...(many ? [{ key: "side", code: B.subjects.map(s => s.code).join(" · "), name: andList(B.subjects.map(s => shortName(s.name))),
+                option: allName, side: true, idx: B.subjects.map(s => s.i) },
+              { key: "both", code: B.subjects.map(s => s.code).join(" + "), name: L.combined, option: allName + ", added up",
+                idx: B.subjects.map(s => s.i) }] : [])];
+const state = { subj: 0, cmp: L.local ? "local" : "icb", strict: true, m: NM - 1, measure: "gp", gpdef: "gpq",
+  mixKind: "clinical", mixShow: "share" };
+const S = () => SUBJECTS[state.subj];
+// What's drawn: one line (dot, bar) per entry. Side by side: one per practice; otherwise one,
+// which for "added up" covers all the practices.
+const LINES = () => S().side ? B.subjects.map(s => ({ name: s.name, short: shortName(s.name), idx: [s.i] }))
+  : [{ name: S().name, short: S().name, idx: S().idx }];
+const CMP_NAMES = { local: L.local, icb: L.icb, england: "England" };
+const cmpName = (c = state.cmp, long) => long ? `practices in ${CMP_NAMES[c]}` : CMP_NAMES[c];
+const basisWord = () => "registered patient";
+const GPDEF = { gpq: "qualified GPs (excl. trainees and locums)", gpexl: "GPs incl. trainees (excl. locums)",
+  gpextg: "GPs incl. locums (excl. trainees)", gp: "all GPs (incl. trainees and locums)" };
+
+/* ================================================================ 3. MEASURES
+   Each measure: which FTE it counts, which staff groups' quality flags apply (0 GP, 1 Nurse,
+   2 DPC, 3 Admin), and whether it's "patients per FTE" (inverse: lower = more staff).
+   Every ratio is FTE / registered patients x 10,000 (patients / FTE for the inverse), the same as
+   RATIOS in workforce/data_processing/config.py, which the Python uses for the sense-check flags;
+   tests/test_metrics_against_raw.py checks both against the NHS file. */
+const MEAS = {
+  gp:    { label: () => "GP FTE per 10,000 patients", short: "GP FTE", fte: () => state.gpdef, qg: [0] },
+  ppg:   { label: () => "Patients per GP FTE", short: "GP FTE", fte: () => "gpq", qg: [0], inverse: true },
+  nurse: { label: () => "Nurse FTE per 10,000 patients", short: "Nurse FTE", fte: () => "nurse", qg: [1] },
+  dpc:   { label: () => "Direct patient care FTE per 10,000", short: "DPC FTE", fte: () => "dpc", qg: [2] },
+  clin:  { label: () => "All clinical FTE per 10,000 (GP, nurse, DPC)", short: "Clinical FTE", fte: () => "clin", qg: [0, 1, 2] },
+  admin: { label: () => "Admin and non-clinical FTE per 10,000", short: "Admin FTE", fte: () => "admin", qg: [3] },
+};
+const MEASURES = Object.keys(MEAS);
+const show = (meas, v) => MEAS[meas].inverse ? f0(v) : f1(v);
+
+// GP definitions are rebuilt from qualified GPs + trainees + locums (all GPs = all three)
+function fteOf(key, m, i) {
+  const q = G.gpq[m][i];
+  if (key === "gpq") return q;
+  if (key === "gp" || key === "gpexl" || key === "gpextg") {
+    if (q == null) return null;
+    return q + (key !== "gpextg" ? G.trn[m][i] || 0 : 0) + (key !== "gpexl" ? G.loc[m][i] || 0 : 0);
+  }
+  if (key === "clin") { const a = fteOf("gp", m, i), b = G.nurse[m][i], c = G.dpc[m][i]; return a == null || b == null || c == null ? null : a + b + c; }
+  return G[key][m][i];
+}
+const denOf = (m, i) => G.pts[m][i];
+const qOf = (m, i, g) => +G.q[m][i * 4 + g];
+const flagOf = (m, i) => G.flag[m][i] || "";
+// FTE and patients added up over some practices (one practice, or all the practices being benchmarked)
+function totals(meas, m, idxs, key = MEAS[meas].fte()) {
+  let f = 0, d = 0;
+  for (const i of idxs) { const x = fteOf(key, m, i), y = denOf(m, i); if (x == null || y == null) return null; f += x; d += y; }
+  return { fte: f, den: d };
+}
+const ratio = (meas, t) => t == null ? null : MEAS[meas].inverse ? (t.fte > 0 ? t.den / t.fte : null) : (t.den > 0 ? t.fte / t.den * 10000 : null);
+const subjectValue = (meas, m, idx = S().idx) => ratio(meas, totals(meas, m, idx));
+// Can practice i be used in a comparison? (list size, data sent, and the strict option)
+function usable(meas, m, i) {
+  const p = G.pts[m][i];
+  if (p == null || p < MIN) return false;
+  for (const g of MEAS[meas].qg) { const q = qOf(m, i, g); if (q === 3 || (state.strict && q > 1)) return false; }
+  return !(state.strict && flagOf(m, i));
+}
+let rowCache = new Map();
+function rowFor(meas, m) {          // every practice's figure (null if left out)
+  const key = [meas, m, state.strict, MEAS[meas].fte()].join("|");
+  if (!rowCache.has(key)) rowCache.set(key, ALL.map(i => usable(meas, m, i) ? ratio(meas, totals(meas, m, [i])) : null));
+  return rowCache.get(key);
+}
+
+/* ================================================================ 4. COMPARISON GROUPS
+   The practice being looked at is left out of its own group's median and ranking. */
+function members(c = state.cmp) {
+  const me = new Set(S().idx);
+  const list = c === "local" ? LOCAL : c === "icb" ? ICB : ALL;
+  return list.filter(i => !me.has(i));
+}
+// `who` has each line's figure and position (see LINES); `me` etc. are the first's
+function groupStats(meas, m, c = state.cmp) {
+  const row = rowFor(meas, m);
+  const vals = members(c).map(i => row[i]).filter(v => v != null).sort((a, b) => a - b), n = vals.length;
+  const who = LINES().map(l => {
+    const v = subjectValue(meas, m, l.idx);
+    return { ...l, v, higherThan: v == null || !n ? null : vals.filter(x => x < v).length / n,
+                      lowerThan: v == null || !n ? null : vals.filter(x => x > v).length / n };
+  });
+  return { n, vals, who, me: who[0].v, med: quantile(vals, .5), p25: quantile(vals, .25), p75: quantile(vals, .75),
+    higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+}
+
+/* ================================================================ 5. SET-UP AND CONTROLS */
+function segment(id, key, after) {
+  $(id).querySelectorAll("button").forEach(b => b.onclick = () => {
+    const v = b.dataset.v; state[key] = v === "true" ? true : v === "false" ? false : v;
+    if (after) after(); render();
+  });
+}
+function pressSeg(id, value) { $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v) === String(value))); }
+
+function setup() {
+  $("rangeAll").textContent = fmtMonth(months[0]) + " to " + fmtMonth(months[NM - 1]);
+  $("dates").textContent = datesText(META.dates);
+  $("cmpLocal").textContent = L.local || "";
+  $("cmpLocal").hidden = !L.local;   // no local authority lookup: no local group
+  $("cmpIcb").textContent = L.icb;
+  SUBJECTS.forEach((s, k) => $("subjSel").add(new Option(s.option || s.name, k)));
+  $("subjSel").onchange = e => { state.subj = +e.target.value; rowCache = new Map(); render(); };
+  months.forEach((m, i) => $("monthSel").add(new Option(longMonth(m), i)));
+  $("monthSel").value = state.m;
+  $("monthSel").onchange = e => { state.m = +e.target.value; render(); };
+  $("segCmp").querySelectorAll("button").forEach(b => b.onclick = () => { state.cmp = b.dataset.v; render(); });
+  $("segQual").querySelectorAll("button").forEach(b => b.onclick = () => { state.strict = b.dataset.v === "strict"; render(); });
+  segment("segGpdef", "gpdef");
+  segment("segMixKind", "mixKind");
+  segment("segMixShow", "mixShow");
+  $("cards").innerHTML = MEASURES.map(k => `<button type="button" class="card" data-m="${k}">
+      <span class="lab" id="l_${k}"></span><span class="val" id="v_${k}"></span><span class="est" id="e_${k}"></span>
+      <span class="cmp" id="c_${k}"></span><span class="pos" id="p_${k}"></span>
+      <span class="spark" id="s_${k}"></span><span class="hint" id="h_${k}"></span></button>`).join("");
+  $("cards").querySelectorAll(".card").forEach(c => c.onclick = () => { state.measure = c.dataset.m; render(); });
+  aboutText();
+}
+
+function heading() {
+  const s = S(), m = state.m;
+  $("eyebrow").textContent = s.key === "both" ? L.allOf : (s.side ? "Practices " : "Practice ") + s.code;
+  $("title").textContent = s.name;
+  const pts = s.idx.reduce((a, i) => a + (G.pts[m][i] || 0), 0);
+  const imd = s.idx.length === 1 ? ` · IMD 2025 score ${f1(P[s.idx[0]][4])}` : "";
+  $("subtitle").textContent = `${nf.format(pts)} registered patients (${longMonth(months[m])})${imd} · ${P[s.idx[0]][5]}`;
+  document.title = s.name + " Workforce Benchmarking";
+  pressSeg("segCmp", state.cmp);
+  pressSeg("segQual", state.strict ? "strict" : "all");
+  $("monthSel").value = state.m;
+}
+
+/* ================================================================ 6. MEASURE CARDS */
+function cards() {
+  const m = state.m, y = m - 12;
+  MEASURES.forEach(k => {
+    const st = groupStats(k, m);
+    $("l_" + k).textContent = MEAS[k].label() + (k === "gp" && state.gpdef !== "gpq" ? ` (${GPDEF[state.gpdef].split(" (")[0]})` : "");
+    const v = $("v_" + k);
+    if (st.who.length > 1) {   // one row per practice: colour, short name, figure, position
+      v.className = "val multi";
+      v.innerHTML = st.who.map((w, j) => `<span class="mrow"><i style="background:${colourOf(j)}"></i>`
+        + `<span class="mn">${esc(w.short)}</span><b>${show(k, w.v)}</b><span class="mp">${esc(position(w))}</span></span>`).join("");
+      $("p_" + k).textContent = "";
+    } else {
+      v.className = "val";
+      v.textContent = show(k, st.me);
+      $("p_" + k).textContent = position(st);
+    }
+    $("c_" + k).innerHTML = st.med == null ? "No comparison" : `${cmpName()} median <b>${show(k, st.med)}</b>`;
+    // is the practice's own figure estimated or flagged? (the worst flag of the staff groups it uses)
+    const q = Math.max(...S().idx.flatMap(i => MEAS[k].qg.map(g => qOf(m, i, g))));
+    const fl = S().idx.some(i => flagOf(m, i));
+    const which = MEAS[k].qg.length > 1 ? "" : ` (${["GP", "nurse", "DPC", "admin"][MEAS[k].qg[0]]})`;
+    $("e_" + k).innerHTML = (q > 0 ? qChip(q).replace(/>([^<]+)</, `>$1${which}<`) : "")
+      + (fl ? ` <span class="flagtxt">Sense-check flag</span>` : "");
+    const prev = y >= 0 && st.who.length === 1 ? subjectValue(k, y) : null;
+    $("h_" + k).textContent = prev == null || st.me == null ? ""
+      : `${fmtMonth(months[y])}: ${show(k, prev)} (${signed(st.me - prev, MEAS[k].inverse ? 0 : 1)})`;
+    document.querySelector(`.card[data-m="${k}"]`).setAttribute("aria-pressed", k === state.measure);
+    sparkline(k);
+  });
+}
+function sparkline(k) {   // common/dashboard_shared.js
+  drawSparkline("s_" + k, months, months.map((_, m) => groupStats(k, m)));
+}
+
+/* ================================================================ 7. DETAIL PANEL (the chosen measure) */
+function detail() {
+  const meas = state.measure, M = MEAS[meas];
+  $("detailH").textContent = M.label();
+  $("detailSub").textContent = `vs ${cmpName()}`;
+  $("gpdefWrap").hidden = meas !== "gp";
+  pressSeg("segGpdef", state.gpdef);
+  $("rankH").textContent = longMonth(months[state.m]);
+  trendChart(meas);
+  rankChart(meas);
+  gpdefTable(meas);
+  groupTable(meas);
+}
+
+function trendChart(meas) {
+  const M = MEAS[meas], x = months, St = months.map((_, m) => groupStats(meas, m));
+  const band = rgba(css("--grey"), 0.35), hv = M.inverse ? "%{y:,.0f}" : "%{y:.1f}";
+  const traces = [
+    { x, y: St.map(s => s.p75), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+    { x, y: St.map(s => s.p25), type: "scatter", mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: band,
+      customdata: St.map(s => [show(meas, s.p25), show(meas, s.p75), s.n]),
+      hovertemplate: "Middle 50%: %{customdata[0]} to %{customdata[1]}<extra></extra>" },
+    { x, y: St.map(s => s.med), type: "scatter", mode: "lines+markers", line: { color: css("--text"), width: 2, dash: "dash" },
+      marker: { size: 4, color: css("--text") }, hovertemplate: `${cmpName()} median: ${hv}<extra></extra>` },
+    ...LINES().map((l, j) => ({ x, y: St.map(s => s.who[j].v), type: "scatter", mode: "lines+markers",
+      line: { color: colourOf(j), width: 2.5 }, marker: { size: 6, color: colourOf(j) },
+      hovertemplate: `${esc(l.short)}: ${hv}<extra></extra>` })),
+  ];
+  const w = $("trendChart").clientWidth;
+  Plotly.react("trendChart", traces, layout({
+    xaxis: dateAxis({ dtick: w < 420 ? "M6" : w < 620 ? "M4" : "M3" }),
+    yaxis: valueAxis({ tickformat: M.inverse ? ",.0f" : ".1f", rangemode: "tozero" }),
+    shapes: [{ type: "line", xref: "x", yref: "paper", x0: months[state.m], x1: months[state.m], y0: 0, y1: 1, line: { color: css("--line"), width: 1 } }],
+    hovermode: "x unified", showlegend: false,
+  }), PLOT_OPTIONS);
+  $("legend").innerHTML = LINES().map((l, j) => `<span><i class="ln" style="border-color:${colourOf(j)}"></i>${esc(l.name)}</span>`).join("")
+    + `<span><i class="ln dash" style="border-color:${css("--text")}"></i>${esc(cmpName())} median</span>`
+    + `<span><i style="background:${band}"></i>Middle 50%</span>`
+    + `<span><i style="background:${css("--grey")};border-radius:50%;width:8px;height:8px"></i>Other practices</span>`;
+}
+
+// Right chart: one dot per practice in the group, with each practice shown as a big dot in its colour
+// (drawn by common/dashboard_shared.js). Practices off the scale are usually recording problems,
+// e.g. 0.8 GP FTE for 38,000 patients.
+function rankChart(meas) {
+  const M = MEAS[meas], m = state.m, row = rowFor(meas, m), st = groupStats(meas, m), hv = v => show(meas, v);
+  drawRankChart("rankChart", { row, st, hv, others: members().filter(i => row[i] != null),
+    label: i => `${esc(P[i][1])} (${esc(P[i][5])}): ${hv(row[i])}`, name: w => w.short,
+    tickformat: M.inverse ? ",.0f" : ".1f", dot: { size: 8, opacity: 0.8, outline: 1 }, notNegative: true });
+}
+
+// For the GP measure: all four GP definitions side by side
+function gpdefTable(meas) {
+  if (meas !== "gp") { $("gpdefTable").innerHTML = ""; return; }
+  const m = state.m, keep = state.gpdef;
+  const lines = LINES(), multi = lines.length > 1;
+  const rows = Object.entries(GPDEF).flatMap(([k, label]) => {
+    state.gpdef = k;
+    const st = groupStats("gp", m);
+    return st.who.map((w, j) => {
+      const t = totals("gp", m, w.idx), dot = multi ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+      return `<tr class="${k === keep ? "me" : ""}"><td class="l">${j ? "" : esc(label[0].toUpperCase() + label.slice(1))}</td>`
+        + (multi ? `<td class="l">${dot}${esc(w.short)}</td>` : "") + `<td>${t ? f1(t.fte) : "–"}</td>`
+        + `<td>${f1(w.v)}</td><td>${j ? "" : f1(st.med)}</td><td>${j ? "" : `${f1(st.p25)} to ${f1(st.p75)}`}</td><td>${position(w) || "–"}</td></tr>`;
+    });
+  });
+  state.gpdef = keep;
+  $("gpdefTable").innerHTML = `<table><thead><tr><th class="l">GP definition, ${esc(longMonth(months[m]))}</th>${multi ? `<th class="l">Practice</th>` : ""}<th>FTE</th><th>Per 10,000</th>`
+    + `<th>${esc(cmpName())} median</th><th>Middle 50%</th><th>Position</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+}
+
+const QWORD = ["Provided", "Partly estimated", "Fully estimated", "No data"], QSYM = ["●", "◐", "▲", "✕"];
+const qChip = q => `<span class="q q${q}" data-s="${QSYM[q]}">${QWORD[q]}</span>`;
+
+// Every practice in the group (England: the top and bottom 25 and us), with the figures behind each ratio
+function groupTable(meas) {
+  const M = MEAS[meas], m = state.m, row = rowFor(meas, m), england = state.cmp === "england", key = M.fte();
+  const mem = members().filter(i => G.pts[m][i] != null);   // practices open this month
+  let list = [...mem, ...S().idx].filter(i => S().idx.includes(i) ? true : row[i] != null).sort((a, b) => (row[b] ?? -1) - (row[a] ?? -1));
+  if (S().idx.length > 1 && !S().side) list = list.filter(i => !S().idx.includes(i));   // added up: no single row for each
+  const rank = new Map(list.map((i, k) => [i, k + 1]));
+  if (england) { const keep = new Set([...list.slice(0, 25), ...list.slice(-25), ...S().idx]); list = list.filter(i => keep.has(i)); }
+  const left = mem.length - mem.filter(i => row[i] != null).length;
+  $("tableSum").textContent = england ? "Table: top and bottom 25" : "Table";
+  let prev = 0;
+  const body = list.map(i => {
+    const r = rank.get(i), gap = england && prev && r - prev > 1 ? `<tr><td colspan="9" class="l">…</td></tr>` : "";
+    prev = r;
+    const t = totals(meas, m, [i], key), val = S().idx.includes(i) ? ratio(meas, t) : row[i];
+    const j = S().side ? S().idx.indexOf(i) : -1, dot = j >= 0 ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+    return `${gap}<tr class="${S().idx.includes(i) ? "me" : ""}"><td>${r}</td><td class="l">${dot}${esc(P[i][1])} <span class="code">${P[i][0]}</span></td>`
+      + `<td class="l">${esc(P[i][5])}</td><td>${f0(G.pts[m][i])}</td><td>${t ? f1(t.fte) : "–"}</td><td>${show(meas, val)}</td>`
+      + `<td class="l">${M.qg.map(g => qChip(qOf(m, i, g))).join(" ")}</td><td class="l flagtxt">${esc(flagOf(m, i))}</td><td>${P[i][4] == null ? "–" : f1(P[i][4])}</td></tr>`;
+  }).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Rank</th><th class="l">Practice</th><th class="l">ICB</th><th>Patients</th><th>${esc(M.short)}</th>`
+    + `<th>${esc(M.label())}</th><th class="l">Data</th><th class="l">Sense check</th><th>IMD 2025</th></tr></thead><tbody>${body}</tbody></table>`
+    + (left ? `<p class="note">${left} left out</p>` : "");
+}
+
+/* ================================================================ 8. ROLE MIX */
+const MIXK = B.mix.keys, MIXL = B.mix.layout, SGS = ["GP", "Nurse", "DPC", "Admin"];
+function groupMixRow(m) {          // {category: fte, ...} and patients by staff group, for the comparator
+  const key = CMP_NAMES[state.cmp];
+  const arr = (B.mix.groups[`${key}|${state.strict ? 1 : 0}`] || [])[m];
+  if (!arr) return null;
+  const out = { fte: {}, den: {} };
+  let o = 0;
+  SGS.forEach(sg => {
+    const cats = MIXK.filter(k => k.startsWith(sg + ":"));
+    cats.forEach((c, j) => out.fte[c] = arr[o + j]);
+    out.den[sg] = arr[o + cats.length];
+    o += cats.length + 1;
+  });
+  return out;
+}
+function subjectMix(m, idx = S().idx) {
+  const out = { fte: {}, den: {} };
+  MIXK.forEach(k => out.fte[k] = 0);
+  for (const s of B.subjects) if (idx.includes(s.i)) {
+    const arr = B.mix.subjects[s.code][m];
+    if (arr) MIXK.forEach((k, j) => out.fte[k] += arr[j] || 0);
+  }
+  const d = idx.reduce((a, i) => a + (denOf(m, i) || 0), 0);
+  SGS.forEach(sg => out.den[sg] = d);
+  return out;
+}
+function roleMix() {
+  const m = state.m, sgs = state.mixKind === "clinical" ? ["GP", "Nurse", "DPC"] : ["Admin"];
+  pressSeg("segMixKind", state.mixKind); pressSeg("segMixShow", state.mixShow);
+  const keys = MIXK.filter(k => sgs.includes(k.split(":")[0]));
+  const lines = LINES(), mine = lines.map(l => subjectMix(m, l.idx)), them = groupMixRow(m);
+  const val = (mx, k) => {
+    if (!mx) return null;
+    if (state.mixShow === "per10k") { const d = mx.den[k.split(":")[0]]; return d ? mx.fte[k] / d * 10000 : null; }
+    const tot = keys.reduce((a, c) => a + (mx.fte[c] || 0), 0);
+    return tot ? mx.fte[k] / tot : null;
+  };
+  const labels = keys.map(k => k.replace(":", " ·"));
+  const pct = state.mixShow === "share";
+  const hv = pct ? "%{x:.1%}" : "%{x:.2f}";
+  const cmpLabel = cmpName();
+  // narrow screens (phones): no room for labels beside the bars, so each label goes above its pair of bars
+  const narrow = $("mixChart").clientWidth < 600, rowH = (narrow ? 58 : 34) + (lines.length - 1) * 12;
+  const notes = narrow ? labels.map(l => ({ xref: "paper", x: 0, yref: "y", y: l, xanchor: "left", yanchor: "bottom",
+    yshift: rowH * 0.3, showarrow: false, text: esc(l), font: { size: 11.5, color: css("--text-2") } })) : [];
+  Plotly.react("mixChart", [
+    { type: "bar", orientation: "h", y: labels, x: keys.map(k => val(them, k)), name: cmpLabel, marker: { color: css("--grey") },
+      hovertemplate: `${esc(cmpLabel)}: ${hv}<extra></extra>` },
+    ...lines.map((l, j) => ({ type: "bar", orientation: "h", y: labels, x: keys.map(k => val(mine[j], k)), name: l.short,
+      marker: { color: colourOf(j) }, hovertemplate: `${esc(l.short)}: ${hv}<extra></extra>` })),
+  ], layout({
+    margin: { l: narrow ? 8 : 300, r: 16, t: narrow ? 22 : 8, b: 40 }, barmode: "group", bargap: narrow ? 0.45 : 0.35, bargroupgap: 0.12,
+    xaxis: valueAxis({ tickformat: pct ? ".0%" : ".1f", rangemode: "tozero" }),
+    yaxis: { autorange: "reversed", fixedrange: true, automargin: !narrow, showticklabels: !narrow, tickfont: { color: css("--text-2") } },
+    annotations: notes, showlegend: false, hovermode: "y unified",
+  }), PLOT_OPTIONS);
+  $("mixChart").style.height = Math.max(220, keys.length * rowH + (narrow ? 70 : 60)) + "px";
+  Plotly.Plots.resize("mixChart");
+  $("mixSub").textContent = longMonth(months[m]);
+  $("mixLegend").innerHTML = lines.map((l, j) => `<span><i style="background:${colourOf(j)}"></i>${esc(l.name)}</span>`).join("")
+    + `<span><i style="background:${css("--grey")}"></i>${esc(cmpLabel)}</span>`;
+  roleTable();
+}
+function roleTable() {
+  const m = state.m, y = m - 12, R = B.roles, both = S().idx.length > 1;
+  $("roleWho").textContent = S().name;
+  const codes = B.subjects.filter(s => S().idx.includes(s.i)).map(s => s.code);
+  const get = (m2, k) => { if (m2 < 0) return [null, null]; let f = 0, h = 0; codes.forEach(c => { f += R.data[c][m2][k][0]; h += R.data[c][m2][k][1]; }); return [f, both ? null : h]; };
+  const den = S().idx.reduce((a, i) => a + (denOf(m, i) || 0), 0);
+  let lastGroup = "";
+  const rows = R.meta.map(([stem, grp, name, cat, level], k) => {
+    const [f, h] = get(m, k), [fy] = get(y, k);
+    if (level === "role" && !f && !fy) return "";
+    const head = grp !== lastGroup ? `<tr class="grp"><td colspan="7">${esc(grp === "DPC" ? "Direct patient care" : grp === "Nurse" ? "Nurses" : grp === "GP" ? "GPs" : "Admin and non-clinical")}</td></tr>` : "";
+    lastGroup = grp;
+    const cls = level === "total" ? "total" : level === "definition" ? "code" : "";
+    return `${head}<tr class="${cls}"><td class="l">${esc(level === "role" ? name : level === "total" ? name : "  " + name)}</td><td class="l">${esc(level === "role" ? cat : level === "definition" ? "GP definition" : "Total")}</td>`
+      + `<td>${h == null ? "–" : f0(h)}</td><td>${f1(f)}</td><td>${den ? (f / den * 10000).toFixed(2) : "–"}</td><td>${fy == null ? "–" : f1(fy)}</td><td>${fy == null ? "–" : signed(f - fy)}</td></tr>`;
+  }).join("");
+  $("roleTable").innerHTML = `<table><thead><tr><th class="l">Role</th><th class="l">Category</th><th>Headcount</th><th>FTE</th><th>FTE per 10,000</th>`
+    + `<th>FTE ${y >= 0 ? esc(fmtMonth(months[y])) : "a year before"}</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>`
+    ;
+}
+
+/* ================================================================ 9. DATA QUALITY */
+function quality() {
+  const m = state.m;
+  $("qualSub").textContent = "";
+  // the comparator group this month
+  const mem = members().filter(i => G.pts[m][i] != null), groups = ["GP", "Nurse", "DPC", "Admin"];   // practices open this month
+  const cnt = (g, q) => mem.filter(i => G.pts[m][i] != null && qOf(m, i, g) === q).length;
+  const small = mem.filter(i => G.pts[m][i] != null && G.pts[m][i] < MIN).length;
+  const flagged = mem.filter(i => flagOf(m, i)).length;
+  $("qualGroup").innerHTML = `<table><thead><tr><th class="l">${esc(cmpName())} this month (${mem.length} practices)</th>${groups.map(g => `<th>${g}</th>`).join("")}</tr></thead><tbody>`
+    + [0, 1, 2, 3].map(q => `<tr><td class="l">${qChip(q)}</td>${groups.map((_, g) => `<td>${cnt(g, q)}</td>`).join("")}</tr>`).join("")
+    + `</tbody></table><p class="note">${flagged} sense-check flagged · ${small} under ${nf.format(MIN)} patients</p>`;
+  // the practices' history
+  const subs = B.subjects.filter(s => S().idx.includes(s.i));
+  $("qualHistH").textContent = "Month by month";
+  const keys = ["gp", "nurse", "dpc", "admin"];
+  const same = (k, i, key) => k > 0 && fteOf(key, k, i) != null && fteOf(key, k, i) === fteOf(key, k - 1, i);
+  // one table per practice (for both practices, one above the other)
+  $("qualHist").innerHTML = subs.map(s => {
+    const body = months.map((mm, k) => k).reverse().map(k => `<tr class="${k === m ? "me" : ""}"><td class="l">${esc(fmtMonth(months[k]))}</td>`
+      + groups.map((_, g) => `<td class="l">${qChip(qOf(k, s.i, g))} <span class="code">${f1(fteOf(keys[g], k, s.i))}</span>${same(k, s.i, keys[g]) ? ' <span class="same" title="Same FTE as the month before">=</span>' : ""}</td>`).join("")
+      + `<td class="l flagtxt">${esc(flagOf(k, s.i)) || ""}</td></tr>`).join("");
+    return (subs.length > 1 ? `<h4 class="label" style="margin:12px 0 4px">${esc(s.name)}</h4>` : "")
+      + `<div class="tablewrap scroll"><table class="qhist"><thead><tr><th class="l">Month</th>${groups.map(g => `<th class="l">${g} (FTE)</th>`).join("")}<th class="l">Sense check</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }).join("");
+  $("qualNote").innerHTML = `<span class="same">=</span> same FTE as the month before`;
+}
+
+/* ================================================================ 10. ABOUT THE DATA */
+function aboutText() {
+  const items = [
+    "Staff in post on the last day of each month (NWRS). Locums only where recorded; vacancies not counted.",
+    `${L.local ? `${esc(L.local)}: main surgery in ${esc(L.localArea)}. ` : ""}${esc(L.icb)}: ${esc(L.icbFull)}.`,
+    `Always left out: under ${nf.format(MIN)} patients, no data, and the practices shown. "Leave out estimated and flagged" also drops fully estimated and flagged practices.`,
+    `Sense-check flags: ${META.flagRules.map(esc).join("; ")}.`,
+    `NHS England General Practice Workforce; OHID Fingertips (IMD 2025); NHS ODS and ONS Postcode Directory. Built ${esc(META.built)}.`,
+  ];
+  $("aboutList").innerHTML = items.map(t => `<li>${t}</li>`).join("");
+}
+
+/* ================================================================ 11. CHECKING
+   workforceCheck() gives the default figures (registered patients, latest month): for each
+   practice, measure, comparator and data-quality option, the value, count, quartiles, median
+   and rank, so the page can be compared with the same figures worked out in pandas. */
+window.workforceCheck = function () {
+  const keep = { ...state }, out = [];
+  const NAMES = { gp: "gp_fte_per_10k", ppg: "patients_per_gp_fte", nurse: "nurse_fte_per_10k", dpc: "dpc_fte_per_10k", clin: "clinical_fte_per_10k", admin: "admin_fte_per_10k" };
+  Object.assign(state, { gpdef: "gpq", m: NM - 1 });
+  B.subjects.forEach((s, k) => {
+    state.subj = k;
+    for (const strict of [false, true]) {
+      state.strict = strict; rowCache = new Map();
+      for (const c of [...(L.local ? ["local"] : []), "icb", "england"]) for (const meas of MEASURES) {
+        const st = groupStats(meas, state.m, c);
+        out.push({ practice: s.code, ratio: NAMES[meas], strict, group: CMP_NAMES[c], value: st.me, n: st.n,
+          q1: st.p25, median: st.med, q3: st.p75, higher_than_pct: st.higherThan == null ? null : st.higherThan * 100 });
+      }
+    }
+  });
+  Object.assign(state, keep); rowCache = new Map();
+  return out;
+};
+
+/* ================================================================ 12. DRAW EVERYTHING */
+function render() { heading(); cards(); detail(); roleMix(); quality(); }
+setup();
+render();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+</script>
+
+<script>
+/* ================================================================ SHARED: helpers and charts
+   The same in every benchmarking page: common/dashboard_shared.js, built into each page by
+   common/dashboard.py where the template says SHARED_JS. Change it here, not in the pages. */
+
+// Small tools
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();   // a colour from the STYLE section
+const nf = new Intl.NumberFormat("en-GB");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtMonth = m => new Date(m + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const fmtDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const capital = s => s.replace(/^./, c => c.toUpperCase());
+const andList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+// Rounding as Excel's ROUND: exact halves go away from zero (12.25 -> 12.3, -145.5 -> -146). The
+// tiny 1e-9 stops computer arithmetic tipping a half the wrong way.
+const roundAway = (x, places) => { const f = 10 ** places; return Math.sign(x) * Math.round(Math.abs(x) * f + 1e-9) / f || 0; };
+function rgba(hex, alpha) {                        // "#6b6c67" + 0.35 -> see-through grey, for bands
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// Colours: each practice shown gets the next of these (see --blue ... in the STYLE section)
+const COLOURS = ["--blue", "--second", "--third", "--fourth"];
+const colourOf = k => css(COLOURS[k % COLOURS.length]);   // the k-th practice shown
+
+// "Data published 26 Nov 2026 · Page built 4 Dec 2026", for the page header (dates from the bundle)
+function datesText(dates) {
+  if (!dates) return "";
+  return [dates.published && `Data published ${fmtDay(dates.published)}`, dates.built && `Page built ${fmtDay(dates.built)}`]
+    .filter(Boolean).join(" · ");
+}
+
+// Shared chart settings, so every chart looks the same
+function layout(extra) {
+  return Object.assign({
+    margin: { l: 56, r: 12, t: 8, b: 40 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: css("--font"), color: css("--text-2"), size: 12 },
+    hoverlabel: { bgcolor: css("--card"), bordercolor: css("--line"), font: { family: css("--font"), color: css("--text"), size: 12 } },
+  }, extra);
+}
+const dateAxis = (o = {}) => Object.assign({ type: "date", tickformat: "%b %y", showgrid: false, linecolor: css("--line"),
+  ticks: "outside", tickcolor: css("--line"), ticklen: 4, fixedrange: true }, o);
+const valueAxis = (o = {}) => Object.assign({ gridcolor: css("--line"), zeroline: false, linecolor: "rgba(0,0,0,0)",
+  fixedrange: true, automargin: true }, o);
+const PLOT_OPTIONS = { displayModeBar: false, responsive: true };
+
+// Value at a position in a sorted list (0.5 = median, 0.25 / 0.75 = edges of the middle half),
+// the same as pandas' default (linear interpolation)
+function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+// "Higher than 82%", or "Lower than ..." when below the middle (st: higherThan, lowerThan)
+function position(st) {
+  if (st.higherThan == null) return "";
+  const up = st.higherThan >= st.lowerThan, share = up ? st.higherThan : st.lowerThan;
+  return (up ? "Higher" : "Lower") + (share === 1 ? " than all" : ` than ${Math.round(share * 100)}%`);
+}
+
+// SPARKLINE: the small chart at the bottom of a card. One coloured line per practice shown,
+// dotted line = the group median. S: one group-stats object per month (med, who[j].v). No axes, no hover.
+function drawSparkline(id, x, S) {
+  const lines = S.length ? S[0].who.length : 0;
+  Plotly.react(id, [
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines", line: { color: css("--text"), width: 1.2, dash: "dot" }, hoverinfo: "skip" },
+    ...Array.from({ length: lines }, (_, j) => ({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines",
+      line: { color: colourOf(j), width: 1.8 }, hoverinfo: "skip" })),
+  ], { margin: { l: 0, r: 0, t: 2, b: 2 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", showlegend: false,
+       xaxis: { visible: false, fixedrange: true }, yaxis: { visible: false, fixedrange: true } },
+  { displayModeBar: false, responsive: true, staticPlot: true });
+}
+
+/* RANK CHART: one dot per practice in the group, with each practice shown as a big dot in its colour.
+   o: row (every practice's figure), others (the group's other practices with a figure),
+      st (group stats: vals, p25, med, p75, who[j].v), label(i) (hover text for practice i),
+      hv(v) (a figure as text), name(w) (a shown practice's name), tickformat,
+      dot (optional: { size, opacity, outline } for the other practices' dots when there are few),
+      notNegative (optional: the measure can't be below zero). */
+function drawRankChart(id, o) {
+  const { row, others, st, label, hv, name } = o;
+  const mine = st.who.filter(w => w.v != null), mineVals = mine.map(w => w.v);
+  if (!others.length && !mine.length) { Plotly.purge(id); return; }
+  // spread the dots up and down a little (always the same way) so they don't sit on top of each other
+  const jitter = i => { const t = Math.sin(i * 12.9898) * 43758.5453; return (t - Math.floor(t)) * 2 - 1; };
+  // x-axis range: the usual "extreme value" fences (quartiles -/+ 3 x the interquartile range),
+  // cut back to the real data and always including the practices shown. Practices beyond the range
+  // (usually recording problems) are shown as one arrow at each edge, with their real values in its hover label.
+  const lo0 = st.vals.length ? st.vals[0] : Math.min(...mineVals), hi0 = st.vals.length ? st.vals[st.vals.length - 1] : Math.max(...mineVals);
+  const iqr = st.p25 != null ? st.p75 - st.p25 : 0;
+  let lo = st.p25 != null ? Math.max(lo0, st.p25 - 3 * iqr) : lo0, hi = st.p75 != null ? Math.min(hi0, st.p75 + 3 * iqr) : hi0;
+  if (mine.length) { lo = Math.min(lo, ...mineVals); hi = Math.max(hi, ...mineVals); }
+  if (o.notNegative) lo = Math.max(0, lo);
+  // a little space either side; for measures that can't be negative, never below zero
+  const neverNegative = lo0 >= 0 && mineVals.every(v => v >= 0);
+  const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.1 || 1, x1 = hi + pad;
+  // (if every value is the same, e.g. a change measured over no time, centre the axis on it)
+  const x0 = hi === lo || !neverNegative || lo - pad >= 0 ? lo - pad : lo > 0 ? 0 : -pad * 0.4;
+  const inside = others.filter(i => row[i] >= lo && row[i] <= hi);
+  const below = others.filter(i => row[i] < lo), above = others.filter(i => row[i] > hi);
+  const big = inside.length > 500;   // England: smaller, fainter dots
+  const dot = o.dot || { size: 7, opacity: 0.75, outline: 0 };
+  const traces = [{
+    // plain SVG, not WebGL ("scattergl"), which many NHS remote desktops can't draw
+    type: "scatter", mode: "markers", x: inside.map(i => row[i]), y: inside.map(jitter),
+    marker: { color: css("--grey"), size: big ? 4 : dot.size, opacity: big ? 0.45 : dot.opacity,
+              line: { color: css("--card"), width: big ? 0 : dot.outline } },
+    customdata: inside.map(label), hovertemplate: "%{customdata}<extra></extra>",
+  }];
+  const edge = (x1 - x0) * 0.015;
+  [[below, x0 + edge, "triangle-left"], [above, x1 - edge, "triangle-right"]].forEach(([list, x, symbol]) => {
+    if (!list.length) return;
+    const vals = list.map(i => row[i]).sort((a, b) => a - b);
+    const text = list.length <= 8 ? list.sort((a, b) => row[a] - row[b]).map(label).join("<br>")
+      : `${list.length} off scale: ${hv(vals[0])} to ${hv(vals[vals.length - 1])}`;
+    traces.push({ type: "scatter", mode: "markers", x: [x], y: [0], marker: { color: css("--text-2"), size: 12, symbol },
+      customdata: [text], hovertemplate: "%{customdata}<extra></extra>" });
+  });
+  const shapes = [];
+  if (st.p25 != null) shapes.push({ type: "rect", xref: "x", yref: "paper", x0: st.p25, x1: st.p75, y0: 0, y1: 1,
+    fillcolor: rgba(css("--grey"), 0.25), line: { width: 0 }, layer: "below" });
+  if (st.med != null) shapes.push({ type: "line", xref: "x", yref: "paper", x0: st.med, x1: st.med, y0: 0, y1: 1,
+    line: { color: css("--text"), width: 1.5, dash: "dash" } });
+  // the practices shown: a big dot each in its colour (named in the legend and the hover label)
+  st.who.forEach((w, j) => {
+    if (w.v == null) return;
+    traces.push({ type: "scatter", mode: "markers", x: [w.v], y: [0], marker: { color: colourOf(j), size: 15, line: { color: css("--card"), width: 2 } },
+      customdata: [`${esc(name(w))}: ${hv(w.v)}`], hovertemplate: "%{customdata}<extra></extra>" });
+  });
+  const notes = [], off = n => `${n} off scale`;
+  if (below.length) notes.push({ xref: "paper", yref: "paper", x: 0, y: -0.13, yanchor: "top", xanchor: "left", showarrow: false,
+    text: "◀ " + off(below.length), font: { size: 11, color: css("--text-2") } });
+  if (above.length) notes.push({ xref: "paper", yref: "paper", x: 1, y: -0.13, yanchor: "top", xanchor: "right", showarrow: false,
+    text: off(above.length) + " ▶", font: { size: 11, color: css("--text-2") } });
+  Plotly.react(id, traces, layout({
+    margin: { l: 12, r: 12, t: 8, b: below.length || above.length ? 66 : 40 },
+    xaxis: valueAxis({ tickformat: o.tickformat, range: [x0, x1] }),
+    yaxis: { visible: false, range: [-1.5, 1.6], fixedrange: true },
+    shapes, annotations: notes, showlegend: false, hovermode: "closest",
+  }), PLOT_OPTIONS);
+}
+
+const WEB = {"data": "data/workforce/", "defaults": ["L81015", "Y02578"], "max": 4, "version": "202612071652"};
+/* ================================================================ WEB: the workforce page's data
+   For the website only (see common/dashboard_web.js): makes the web data files
+   (workforce/data_processing/step4_make_bundle.py --web) into the same bundle the single-file
+   page has (workforce_bundle.json), for the practices picked, as if step 4 had been run with
+   --practices <the picks>:
+   - the comparator groups are the first practice's local authority and ICB, and England;
+   - the names (B.meta.labels) are worked out as subjects.py does;
+   - the groups' role mix in the web files counts every practice, so the picked practices are
+     taken back off, as step 4 leaves them out (tests/test_web_data.py test_group_role_mix
+     checks this rule against the bundle). */
+const WEB_TOPIC = {
+  icbName: (N, i) => N.practices[i][2] ? N.icbs[N.practices[i][2]][1] : "No ICB",
+
+  async build(N, picks, get) {
+    const P = N.practices, G = N.grids, M = N.meta, NM = M.months.length, home = picks[0];
+    const homeIcb = P[home][2], homeLa = P[home][3];
+    const codes = picks.map(i => P[i][0]);
+    const [files, england, icbRows, laRows] = await Promise.all([
+      Promise.all(codes.map(c => get(`practice/${fileKey(c)}.json`))),
+      get("groups/england.json"),
+      homeIcb ? get(`groups/icb_${fileKey(homeIcb)}.json`) : null,
+      homeLa ? get(`groups/la_${fileKey(homeLa)}.json`) : null,
+    ]);
+    const labels = this.labels(N, picks, homeIcb, homeLa);
+
+    // A group's role mix with the picked practices taken off: each one comes off in the months
+    // it's in the group and would have been counted (big enough list, and data good enough for
+    // each staff group's part of the row; with strict, also not estimated or flagged)
+    const layout = Object.values(M.mixLayout), width = layout.reduce((a, n) => a + n + 1, 0);
+    const minus = (rows, inGroup) => Object.fromEntries(["0", "1"].map(strict => [strict, M.months.map((_, m) => {
+      const row = rows && rows[strict][m] ? rows[strict][m].slice() : new Array(width).fill(0);
+      picks.forEach((i, k) => {
+        const mix = files[k].mix[m], pts = G.pts[m][i];
+        if (!mix || !inGroup(k, m) || pts == null || pts < M.minList) return;
+        let pos = 0, cat = 0;
+        layout.forEach((n, g) => {
+          const q = +G.q[m][4 * i + g];
+          if (q !== 3 && (strict === "0" || (q <= 1 && !G.flag[m][i]))) {
+            for (let c = 0; c < n; c++) row[pos + c] = Math.round((row[pos + c] - mix[cat + c]) * 1000) / 1000;
+            row[pos + n] -= pts;
+          }
+          pos += n + 1; cat += n;
+        });
+      });
+      return row;
+    })]));
+    const groups = {};
+    const add = (name, rows, inGroup) => { const r = minus(rows, inGroup); groups[name + "|0"] = r["0"]; groups[name + "|1"] = r["1"]; };
+    // (a practice's local authority is from its address, so the same every month; its ICB can change)
+    if (labels.local) add(labels.local, laRows, k => P[picks[k]][3] === homeLa);
+    add(labels.icb, icbRows, (k, m) => files[k].icb[m] === homeIcb);
+    add("England", england, () => true);
+
+    const elsewhere = picks.filter(i => P[i][2] !== homeIcb).map(i => P[i][1]);
+    return {
+      meta: { months: M.months, minList: M.minList, homeIcb, flagRules: M.flagRules, built: M.built, labels, dates: M.dates },
+      // [code, name, in the ICB (1/0), in the local authority (1/0), IMD 2025, ICB]
+      practices: P.map(p => [p[0], p[1], +(!!homeIcb && p[2] === homeIcb), +(!!homeLa && p[3] === homeLa), p[4],
+                             p[2] ? shortIcb(N.icbs[p[2]][1]) : ""]),
+      subjects: picks.map(i => ({ code: P[i][0], name: P[i][1], i })),
+      grids: G,
+      mix: { keys: M.mixKeys, layout: M.mixLayout, groups,
+             subjects: Object.fromEntries(codes.map((c, k) => [c, files[k].mix])) },
+      roles: { meta: M.roles, data: Object.fromEntries(codes.map((c, k) => [c, files[k].roles])) },
+      __note: elsewhere.length ? `The comparisons are with ${labels.icb} and ${labels.local || "no local authority"} `
+        + `(the first practice's), including for ${andList(elsewhere)}.` : "",
+    };
+  },
+
+  // The wording, as workforce/data_processing/subjects.py choose() works it out
+  labels(N, picks, homeIcb, homeLa) {
+    const P = N.practices, n = picks.length, codes = picks.map(i => P[i][0]);
+    const same = (a, b) => a.length === b.length && a.every(c => b.includes(c));
+    const group = ((N.meta.groupNames || []).find(([cs]) => same(cs, codes)) || [])[1];
+    let combined, allOf, practices, practicesOf;
+    if (n === 1) combined = allOf = practices = practicesOf = P[picks[0]][1];
+    else if (group) {
+      combined = n === 2 ? `${group} (both practices)` : `${group} (${n} practices)`;
+      allOf = n === 2 ? `Both ${group} practices` : `All ${n} ${group} practices`;
+      practices = `${group} practices`; practicesOf = `${group}'s practices`;
+    } else {
+      combined = allOf = n === 2 ? "Both selected practices" : `All ${n} selected practices`;
+      practices = "Selected practices"; practicesOf = "the selected practices";
+    }
+    const la = homeLa && N.las[homeLa], icb = homeIcb && N.icbs[homeIcb];
+    return { local: la ? la[1] : null, localArea: la ? la[2] : null,
+             icb: icb ? icb[0] : "ICB", icbFull: icb ? icb[1] : "no ICB",
+             practices, practicesOf, combined, allOf };
+  },
+
+  // The Practice drop-down: each practice, then side by side, then added up (by position); in
+  // the address, a practice's code, "all" (side by side) or "sum"
+  views: {
+    select: "subjSel",
+    toView: (value, B) => { const k = +value, n = B.subjects.length; return k < n ? B.subjects[k].code : k === n ? "all" : "sum"; },
+    toValue: (view, B) => {
+      const n = B.subjects.length;
+      if (n > 1 && view === "all") return n;
+      if (n > 1 && view === "sum") return n + 1;
+      const k = B.subjects.findIndex(s => s.code === view);
+      return k >= 0 ? k : null;
+    },
+  },
+};
+// 'NHS Bristol, ... Integrated Care Board' -> 'Bristol, ...' (common/practices.py short_icb)
+function shortIcb(name) {
+  let s = (name || "").trim();
+  if (s.startsWith("NHS ")) s = s.slice(4);
+  for (const tail of [" Integrated Care Board", " ICB"]) if (s.endsWith(tail)) s = s.slice(0, -tail.length);
+  return s.trim();
+}
+
+/* ================================================================ WEB: loading the data and picking practices
+   Only in the website's pages (common/dashboard.py render_web_page), not the single-file ones.
+   The page's own script (id="app") is the same as in the single-file page: it expects one
+   bundle, B. This loads the website's data files for the practices in the address
+   (?p=L81015,Y02578), has the topic's web.js make them into a bundle of the same shape, then
+   runs the page's script. Picking practices changes the address and loads the page again, so
+   every view can be bookmarked or shared, and Back works.
+
+   WEB (from the build): { data: folder of the topic's data files, defaults: practice codes
+   when the address has none, max: most practices at once, version: added to the data files'
+   addresses so a new build's files are fetched, not a saved copy }.
+   The site's links marked data-keep (the other dashboards) get the same practices, and if the
+   site counts visitors (SITE_COUNT, site/build.py) each practice looked at is counted.
+   WEB_TOPIC (the topic's web.js): { build(national, picks, get) -> bundle,
+   icbName(national, code), views: { select, all(B), toView(value, B), toValue(view, B) } }. */
+// A code as it's written in the data files' names (common/web_data.py file_key)
+function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+
+(() => {
+  const params = new URLSearchParams(location.search);
+  const status = (text, error) => { const n = $("pkNote"); n.textContent = text; n.classList.toggle("err", !!error); };
+  const get = async path => {
+    const r = await fetch(WEB.data + path + (WEB.version ? "?v=" + encodeURIComponent(WEB.version) : ""));
+    if (!r.ok) throw new Error(`couldn't load ${path} (${r.status})`);
+    return r.json();
+  };
+
+  // The address for some practices (and which of them to show: "all", or one code)
+  function address(codes, view) {
+    const u = new URL(location.href);
+    u.searchParams.set("p", codes.join(","));
+    if (view) u.searchParams.set("view", view); else u.searchParams.delete("view");
+    u.search = u.searchParams.toString().replace(/%2C/gi, ",");   // ?p=L81015,Y02578, easier to read and share
+    return u.toString();
+  }
+  const go = (codes, view) => location.assign(address(codes, view));
+
+  // The practices asked for: in the address, or else the defaults. Unknown codes are dropped (with a note).
+  function picked(N, idx) {
+    const asked = (params.get("p") || "").split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean);
+    const known = list => [...new Set(list)].filter(c => idx.has(c)).slice(0, WEB.max);
+    let ok = known(asked);
+    if (!ok.length) ok = known(WEB.defaults);   // none of them found: open on the defaults (with a note)
+    const unknown = asked.filter(c => !idx.has(c));
+    return { picks: ok.map(c => idx.get(c)), unknown };
+  }
+
+  /* The picker: one chip per practice (its colour on the charts, name, code, remove button), and
+     a search box to add one, by name or code. */
+  function picker(N, picks) {
+    const P = N.practices;
+    const codes = picks.map(i => P[i][0]);
+    $("pkChips").innerHTML = picks.map((i, k) => `<li class="pk-chip"><i style="background:${colourOf(k)}"></i>`
+      + `<span>${esc(P[i][1])} <span class="code">${esc(P[i][0])}</span></span>`
+      + (picks.length > 1 ? `<button type="button" class="pk-x" data-k="${k}" aria-label="Remove ${esc(P[i][1])}">×</button>` : "")
+      + `</li>`).join("");
+    $("pkChips").querySelectorAll(".pk-x").forEach(b => b.onclick = () => {
+      const left = codes.filter((_, k) => k !== +b.dataset.k);
+      go(left, left.length > 1 ? "all" : null);
+    });
+
+    const input = $("pkInput"), list = $("pkList"), full = picks.length >= WEB.max;
+    input.disabled = full;
+    input.placeholder = full ? `Up to ${WEB.max} practices: remove one to add another` : "Add a practice: name or code";
+    // Searchable text for each practice, made once
+    const hay = P.map(p => (p[0] + " " + p[1]).toLowerCase());
+    let hits = [], active = -1;
+    function find(q) {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      const out = [];
+      for (let i = 0; i < P.length && out.length < 200; i++)
+        if (!picks.includes(i) && words.every(w => hay[i].includes(w))) out.push(i);
+      // exact code first, then codes and names that start with what was typed
+      const q0 = words[0], score = i => P[i][0].toLowerCase() === q0 ? 0 : P[i][0].toLowerCase().startsWith(q0) ? 1
+        : P[i][1].toLowerCase().startsWith(q0) ? 2 : 3;
+      return out.sort((a, b) => score(a) - score(b) || P[a][1].localeCompare(P[b][1])).slice(0, 12);
+    }
+    function show() {
+      list.hidden = !hits.length;
+      input.setAttribute("aria-expanded", String(hits.length > 0));
+      list.innerHTML = hits.map((i, k) => `<li role="option" id="pk_${k}" data-i="${i}" aria-selected="${k === active}">`
+        + `<b>${esc(P[i][1])}</b> <span class="code">${esc(P[i][0])}</span>`
+        + `<span class="pk-icb">${esc(WEB_TOPIC.icbName(N, i))}</span></li>`).join("");
+      if (active >= 0) input.setAttribute("aria-activedescendant", "pk_" + active); else input.removeAttribute("aria-activedescendant");
+      list.querySelectorAll("li").forEach(li => li.onmousedown = e => { e.preventDefault(); add(+li.dataset.i); });
+    }
+    const add = i => go([...codes, P[i][0]], "all");
+    input.oninput = () => { hits = find(input.value); active = hits.length ? 0 : -1; show(); };
+    input.onkeydown = e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!hits.length) return;
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+        show();
+      } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); add(hits[active]); }
+      else if (e.key === "Escape") { hits = []; show(); }
+    };
+    input.onblur = () => { hits = []; show(); };
+  }
+
+  // Run the page's own script, with the bundle made from the web files
+  function runApp(B) {
+    window.__BUNDLE__ = B;
+    const s = document.createElement("script");
+    s.textContent = $("app").textContent;
+    document.body.appendChild(s);
+  }
+
+  // Open on the view in the address, and keep the address up to date when it's changed on the page
+  function views(B) {
+    const v = WEB_TOPIC.views, sel = $(v.select), want = params.get("view");
+    if (want) {
+      const value = v.toValue(want, B);
+      if (value != null && [...sel.options].some(o => o.value === String(value))) {
+        sel.value = String(value);
+        sel.dispatchEvent(new Event("change"));
+      }
+    }
+    sel.addEventListener("change", () => history.replaceState(null, "", address(B.__codes, v.toView(sel.value, B))));
+  }
+
+  async function start() {
+    status("Loading…");
+    try {
+      const N = await get("national.json");
+      const idx = new Map(N.practices.map((p, i) => [p[0], i]));
+      const { picks, unknown } = picked(N, idx);
+      if (!picks.length) throw new Error("none of the practices asked for are in the data: " + unknown.join(", "));
+      picker(N, picks);
+      const codes = picks.map(i => N.practices[i][0]);
+      document.querySelectorAll("a[data-keep]").forEach(a => {
+        a.href = a.getAttribute("href").split("?")[0] + "?p=" + codes.join(",");
+      });
+      // counted as events: the page and practice code (never anything about the visitor)
+      if (window.SITE_COUNT) codes.forEach(c => SITE_COUNT(`${location.pathname.split("/").pop() || "index"}/${c}`, c, true));
+      const B = await WEB_TOPIC.build(N, picks, get);
+      B.__codes = codes;
+      const notes = [];
+      if (unknown.length) notes.push(`Not found: ${unknown.join(", ")}.`);
+      if (B.__note) notes.push(B.__note);
+      status(notes.join(" "));
+      runApp(B);
+      views(B);
+    } catch (e) {
+      console.error(e);
+      status("Sorry, the data didn't load: " + e.message + ". Try reloading the page.", true);
+    }
+  }
+  start();
+})();
+
+</script>
