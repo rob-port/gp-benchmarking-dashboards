@@ -1,0 +1,69 @@
+/* ================================================================ SHARED STYLE
+   The same in every benchmarking page: common/dashboard_shared.css, built into each page by
+   common/dashboard.py where the template says SHARED_CSS (each page's own rules come after,
+   so they can change these). Light design in NHS identity colours (light mode only).
+
+   Colours. The practice is always NHS blue; when more practices are shown, the next are dark
+   orange, pink and dark green. These are at least 3:1 against white, the first two stay apart
+   for red-green colour blindness, and none is close to the black median line or the grey of the
+   other practices. Data-quality states have their own colours (always with a symbol and a word),
+   so none of them looks like a practice. */
+:root {
+  --bg: #f0f4f5;       /* page background (NHS grey 5) */
+  --card: #ffffff;     /* panels and cards */
+  --text: #212b32;     /* main text, medians (NHS black) */
+  --text-2: #4c6272;   /* secondary text, labels (NHS dark grey) */
+  --line: #d8dde0;     /* borders, grid lines, chart axes (NHS pale grey) */
+  --soft: #e8edee;     /* table group rows (NHS grey 4) */
+  --grey: #768692;     /* other practices, comparator, middle-half band, "Unknown" (NHS mid grey) */
+  --blue: #005eb8;     /* our practice, header, selected buttons, links (NHS blue) */
+  --second: #b35600;   /* the second practice when both are shown (dark orange, 4.9:1 on white) */
+  --third: #ae2573;    /* a third practice (NHS pink) */
+  --fourth: #006747;   /* a fourth practice (NHS dark green) */
+  --good: #007f3b; --warning: #ffb81c; --serious: #7c2855; --critical: #d5281b;   /* data quality */
+  --font: Frutiger, "Frutiger W01", Arial, Helvetica, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* hidden things stay hidden, whatever their display style */
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.45; margin: 0; }
+b { font-weight: 600; color: var(--text); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+.panel, .toolbar, .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.eyebrow, .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+h1 { font-size: 26px; line-height: 1.15; margin: 2px 0 4px; }
+.sub, .meta { color: var(--text-2); }
+.meta { font-size: 13px; text-align: right; max-width: 70ch; }
+.dates { font-size: 12px; }   /* "Data published ... · Page built ..." in the header */
+.ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.seg button { font: inherit; font-size: 13px; background: var(--card); color: var(--text-2); border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+h2 { font-size: 16px; margin: 0; }
+.card { font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.card .val { font-size: 26px; font-weight: 700; }
+.card .cmp { font-size: 12.5px; color: var(--text-2); }
+.card .pos { font-size: 12.5px; font-weight: 600; min-height: 1.4em; }
+.card .spark { height: 40px; margin-top: 4px; }
+.card .hint { font-size: 11px; color: var(--text-2); min-height: 1.3em; }
+/* With several practices shown, each gets a row in the card: colour, name, figure, position */
+.card .val.multi { font-size: 13px; font-weight: 400; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
+.charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 20px; }
+.charts > div { min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.legend i.ln { height: 0; border-top: 2.5px solid; vertical-align: 3px; }
+.legend i.dash { border-top: 2px dashed; }
+summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+.tablewrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+tr.me td { font-weight: 700; color: var(--blue); }
+i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.code, .note { color: var(--text-2); }
+.toolbar { box-shadow: 0 2px 4px rgba(33,43,50,.06); }

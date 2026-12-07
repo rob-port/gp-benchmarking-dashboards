@@ -1,0 +1,51 @@
+# data (never in the repo)
+# Anyone using the code downloads the data themselves with the step1_download.py scripts.
+
+# The data folders: downloads (raw/), tidy datasets (processed/) and bundles (cleaned/)
+data/
+# Finished dashboards (they contain the data). The leading / means only the top-level folder,
+# not the <topic>/dashboards/ folders that hold the build scripts and templates
+/dashboards/
+# Each update's log files (common/pipeline.py)
+/logs/
+
+# Safety net: data files anywhere else in the project, e.g. a copy saved for an Excel check
+*.csv
+*.csv.gz
+*.gz
+*.zip
+*.json
+*.xlsx
+*.xls
+*.parquet
+# Half-finished downloads
+*.part
+# Built dashboard pages anywhere, but keep the page templates
+*.html
+!template.html
+
+# ---------------------------------------------------------------- Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# ---------------------------------------------------------------- editors and tools
+.vscode/
+.idea/
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------- Windows, OneDrive, Mac, Office
+desktop.ini
+Thumbs.db
+.DS_Store
+~$*
+
+# ---------------------------------------------------------------- workforce
+# The role mapping workbook is a setting, not data, so it is kept in git
+!workforce/role_mapping.xlsx
+
+
+# ---------------------------------------------------------------- website
+# The built site (site/build.py); it holds the data
+/site_out/

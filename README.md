@@ -1,0 +1,110 @@
+# NHS GP practice benchmarking
+
+Benchmarking dashboards built from NHS England's monthly GP statistics for BrisDoc's practices, Charlotte Keel (L81015) and Broadmead (Y02578). They can be built for any practice in England. Each page is a single HTML file that works offline.
+
+## Dashboards
+
+| Page (in `dashboards/`) | Update script | Data used |
+|---|---|---|
+| `appointments_benchmark.html` | `appointments/dashboards/benchmarking/update.py` | appointments, patients |
+| `patients_benchmark.html` | `patients/dashboards/benchmarking/update.py` | patients |
+| `workforce_benchmark.html` | `workforce/dashboards/benchmarking/update.py` | workforce |
+
+Each update script downloads any new NHS editions. If nothing is new, it stops there, which takes seconds. Otherwise it processes the data and rebuilds its page. `run_all.py` runs all three.
+
+## Layout
+
+```
+run_all.py            runs the three benchmark update scripts (--only <dashboard> ... for some)
+common/
+  settings.py         defaults: practices, how far back each topic goes, local names, stale-data limits, scheduling
+  pipeline.py         runs an update: lock, downloads, skip if nothing new, steps, log
+  dashboard_shared.*  the colours, style and chart code every benchmark page shares (built into each page)
+  ...                 helpers: months, downloading, practice names, building pages
+<topic>/              appointments/, patients/, workforce/
+  data_processing/    step1_download.py, step2_..., run in number order
+  dashboards/benchmarking/   update.py, build_dashboard.py, template.html
+site/                 build.py: the website (the three benchmark pages, any practice picked on the page)
+tests/                python -m unittest discover tests (test_metrics_against_raw.py checks the pages' figures
+                      against the raw NHS files, once the data is downloaded)
+vendor/               Plotly, built into each page
+data/  dashboards/  logs/     made by the scripts (not in git)
+```
+
+Within each topic, data flows in four stages:
+
+1. Step 1 downloads into `data/<topic>/raw/`.
+2. The middle steps tidy it into `processed/`.
+3. The last step writes a bundle into `cleaned/`.
+4. `build_dashboard.py` puts the bundle into `template.html`.
+
+## Running
+
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt     # Windows: .venv\Scripts\python
+.venv/bin/python run_all.py
+.venv/bin/python patients/dashboards/benchmarking/update.py
+```
+
+The options are the same for `run_all.py` and for each update script:
+
+| Option | Meaning |
+|---|---|
+| `--practices` | ODS codes. The pages open on the first one, and the others are in the Practice drop-down. |
+| `--la`, `--group-name` | Workforce only: the local comparator (a local authority name or code), and what to call the practices added together. |
+| `--name` | Saves the pages in `dashboards/<name>/` instead of `dashboards/`. |
+| `--force` | Rebuilds even if there's no new data. |
+| `--web` | Also writes the website's data files, for every practice in England, into `data/<topic>/web/` (see `common/web_data.py`). Adds about 3 minutes for appointments. |
+
+The defaults are in `common/settings.py`.
+
+## Website
+
+The website has the same three benchmark pages, but anyone can pick up to four practices anywhere in England on the page. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
+
+```bash
+.venv/bin/python run_all.py --web --force    # the data files, for every practice (data/<topic>/web/)
+.venv/bin/python site/build.py               # the site, in site_out/
+.venv/bin/python -m http.server --directory site_out 8000
+```
+
+Each page is the same `template.html` as the single-file page. `common/dashboard_web.js` loads the data files for the picked practices, and the topic's `web.js` turns them into the same bundle the single-file page has. `tests/test_web_data.py` checks that they match, using Node to run `web.js`. The ICB (and, for workforce, the local authority) comparison is with the first practice's area. Practices picked from elsewhere are compared with it too, and the page says so.
+
+`site_out/` also has:
+- a home page, with a practice search and how up to date each dashboard is;
+- a privacy note;
+- each page's sources, with the Open Government Licence attribution.
+
+The site's name (`SITE_TITLE`) and visitor counting (`GOATCOUNTER`) are set in `common/settings.py`. Counting is off until a GoatCounter code is set. When it's on, it counts the pages opened and the practice codes looked at, without cookies. A dashboard's first visit downloads about 5–10 MB once the host compresses the files.
+
+### Publishing it (GitHub Pages)
+
+`.github/workflows/update-site.yml` updates and publishes the site every Friday at 06:00 UTC. NHS England publishes on Thursdays. Each run:
+
+1. restores `data/` and `dashboards/` from the Actions cache;
+2. runs `run_all.py --web`, which downloads only new editions and skips the processing when nothing is new;
+3. runs the tests;
+4. builds `site_out/` and publishes it.
+
+If any step fails, including the stale-data check, nothing is published: the site keeps its last good version, and GitHub emails whoever last changed the workflow's schedule.
+
+The first run downloads everything (about 1.6 GB) and takes about an hour. To run it straight away, use **Actions → Update the website → Run workflow**; tick *force* to remake everything. Each run's logs are kept as an artifact for 30 days.
+
+To set it up:
+1. The repository needs to be public: GitHub Pages for a private repository needs a paid plan, and the site is public anyway.
+2. In **Settings → Pages**, set the source to **GitHub Actions**.
+3. Push the workflow to `main`.
+4. Optional: add a custom domain in **Settings → Pages**.
+
+The first run downloads about 1.2 GB and takes about 30 minutes. When there's new data, the appointments update takes about 15 minutes and the others take a minute or two.
+
+## Scheduling
+
+Run each `update.py` daily or weekly with Task Scheduler or cron, from the project folder, using the project's `.venv` Python.
+
+- **Exit codes:** 0 means updated or already up to date, 1 means a step failed, and 2 means it timed out waiting for another update.
+- **Stale data fails:** if the newest edition a download can find is older than `MAX_LAG_MONTHS` in `common/settings.py` allows, the update fails with `STALE DATA` (exit code 1). That usually means NHS England has moved its pages or renamed its files. Likewise, a step stops with an error if a file's columns or the values a measure counts (e.g. `DNA`) have changed, rather than producing wrong figures.
+- **Revised files:** the newest editions' pages are checked on every run, and a file NHS England has replaced (e.g. `..._V2.zip`) is downloaded again. Each page's publication date is kept in the raw folder's `published.json` and shown in the page header.
+- **Logs:** each run writes a log to `logs/<dashboard>/`.
+- **Running several at once:** updates queue on a lock file (`data/.update.lock`), so overlapping schedules are safe.
