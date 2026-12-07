@@ -24,7 +24,7 @@ common/
 <topic>/              appointments/, patients/, workforce/
   data_processing/    step1_download.py, step2_..., run in number order
   dashboards/benchmarking/   update.py, build_dashboard.py, template.html
-site/                 build.py: the website (the three benchmark pages, any practice picked on the page)
+site/                 build.py: the website; publish.py: update and publish it; schedule.py: weekly on a Mac
 tests/                python -m unittest discover tests (test_metrics_against_raw.py checks the pages' figures
                       against the raw NHS files, once the data is downloaded)
 vendor/               Plotly, built into each page
@@ -80,22 +80,29 @@ The site's name (`SITE_TITLE`) and visitor counting (`GOATCOUNTER`) are set in `
 
 ### Publishing it (GitHub Pages)
 
-`.github/workflows/update-site.yml` updates and publishes the site every Friday at 06:00 UTC. NHS England publishes on Thursdays. Each run:
+The site is updated and published from this computer, not from GitHub: NHS England's website refuses downloads from GitHub's servers. `site/publish.py` does the whole update:
 
-1. restores `data/` and `dashboards/` from the Actions cache;
-2. runs `run_all.py --web`, which downloads only new editions and skips the processing when nothing is new;
+1. runs `run_all.py --web`, which downloads any new editions and remakes the website's data if there are any;
+2. stops if nothing has changed since it last published;
 3. runs the tests;
-4. builds `site_out/` and publishes it.
+4. builds `site_out/`;
+5. pushes it to the `gh-pages` branch as a single commit that replaces the last one, so the repository doesn't grow with each update.
 
-If any step fails, including the stale-data check, nothing is published: the site keeps its last good version, and GitHub emails whoever last changed the workflow's schedule.
+If any step fails, including the stale-data check, nothing is published: the site keeps its last good version, and a macOS notification says so. Each run's log is in `logs/publish/`.
 
-The first run downloads everything (about 1.6 GB) and takes about an hour. To run it straight away, use **Actions → Update the website → Run workflow**; tick *force* to remake everything. Each run's logs are kept as an artifact for 30 days.
+```bash
+.venv/bin/python site/publish.py              # update and publish now
+.venv/bin/python site/publish.py --dry-run    # everything except the push
+.venv/bin/python site/schedule.py install     # every Friday at 07:00 (or when the Mac next wakes)
+.venv/bin/python site/schedule.py status
+```
 
 To set it up:
-1. The repository needs to be public: GitHub Pages for a private repository needs a paid plan, and the site is public anyway.
-2. In **Settings → Pages**, set the source to **GitHub Actions**.
-3. Push the workflow to `main`.
-4. Optional: add a custom domain in **Settings → Pages**.
+1. Make the GitHub repository public: Pages for a private repository needs a paid plan, and the site is public anyway.
+2. Make `origin` the repository's GitHub address.
+3. Run `site/publish.py` once.
+4. In **Settings → Pages**, publish from the `gh-pages` branch (root folder).
+5. Optional: add a custom domain in **Settings → Pages**.
 
 The first run downloads about 1.2 GB and takes about 30 minutes. When there's new data, the appointments update takes about 15 minutes and the others take a minute or two.
 
