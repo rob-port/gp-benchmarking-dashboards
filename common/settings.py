@@ -10,7 +10,7 @@ PRACTICES = ["L81015", "Y02578"]   # Charlotte Keel Medical Practice, Broadmead 
 # How far back each topic's history goes. These are fixed months, not "the last N months",
 # so the history grows by itself as new editions come out.
 PATIENTS_SINCE = "2021-10"         # first "Patients Registered at a GP Practice" edition
-APPOINTMENTS_SINCE = "2024-01"     # first month of appointments
+APPOINTMENTS_SINCE = "2023-01"     # first month of appointments (per-practice files start Aug 2022, but before Dec 2022 have no DNAs)
 WORKFORCE_MONTHS = 25              # workforce: this many monthly editions, counting back from the newest
 
 # Local names. Anything not listed uses NHS England's and the ONS's own names.

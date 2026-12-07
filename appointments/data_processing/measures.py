@@ -49,11 +49,12 @@ RULES = {
 }
 
 
-def check_values(found: dict[str, set], where: str) -> None:
+def check_values(found: dict[str, set], where: str, skip: set[str] = frozenset()) -> None:
     """Stop if a value a measure counts is missing (NHS England has renamed it, and the measure
-    would quietly become 0%); note values we haven't seen before."""
+    would quietly become 0%); note values we haven't seen before. `skip`: dimensions the file
+    doesn't have (e.g. APPT_STATUS before December 2022), so their measures aren't checked."""
     missing = [f"{m['dim']} '{v}'" for m in SHARES.values() for v in [m["value"], *m["unknown"]]
-               if v not in found.get(m["dim"], set())]
+               if m["dim"] not in skip and v not in found.get(m["dim"], set())]
     if missing:
         raise SystemExit(f"{where}: no appointments with {', '.join(missing)}. NHS England may have renamed "
                          f"these values (seen: {', '.join(f'{d}: {sorted(found.get(d, []))}' for d in {m['dim'] for m in SHARES.values()})}). "

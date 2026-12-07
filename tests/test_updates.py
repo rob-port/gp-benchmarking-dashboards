@@ -43,6 +43,7 @@ UPDATES = {d: load(script) for d, script in run_all.DASHBOARDS.items()}
 patients_step2 = load("patients/data_processing/step2_read_files.py")
 patients_step1 = load("patients/data_processing/step1_download.py")
 appointments_measures = load("appointments/data_processing/measures.py")
+appointments_step2 = load("appointments/data_processing/step2_read_zips.py")
 
 
 def scripts(plan):
@@ -319,6 +320,48 @@ class AppointmentsMeasureValues(unittest.TestCase):
         with redirect_stdout(StringIO()) as out:
             appointments_measures.check_values(f, "x")
         self.assertIn("Hologram", out.getvalue())
+
+    def test_a_file_without_status_skips_the_status_check(self):
+        f = self.found()
+        f["APPT_STATUS"] = {"Unknown"}            # Aug-Nov 2022: every status filled in as "Unknown"
+        appointments_measures.check_values(f, "x", skip={"APPT_STATUS"})
+        with self.assertRaises(SystemExit):
+            appointments_measures.check_values(f, "x")
+
+
+class AppointmentsOlderFiles(unittest.TestCase):
+    """The 2022-23 files: no status column (Aug-Nov 2022) and dates written as 01-Dec-22."""
+
+    def chunk(self, dates, status=True):
+        d = {"GP_CODE": [" a1 "] * len(dates), "APPOINTMENT_MONTH_START_DATE": dates,
+             "COUNT_OF_APPOINTMENTS": ["5"] * len(dates)}
+        for dim, values in appointments_measures.DIMS.items():
+            if dim != "APPT_STATUS" or status:
+                d[dim] = [values[0]] * len(dates)
+        return pd.DataFrame(d)
+
+    def test_both_date_styles(self):
+        got = appointments_step2.clean(self.chunk(["01AUG2022", "01-Dec-22", "01SEP2026"]))
+        self.assertEqual(got["APPOINTMENT_MONTH"].dt.strftime("%Y-%m").tolist(), ["2022-08", "2022-12", "2026-09"])
+        self.assertEqual(got["GP_CODE"].tolist(), ["A1"] * 3)
+
+    def test_no_status_column_becomes_unknown(self):
+        got = appointments_step2.clean(self.chunk(["01SEP2022"], status=False))
+        self.assertEqual(got["APPT_STATUS"].tolist(), ["Unknown"])
+        self.assertEqual(got["COUNT_OF_APPOINTMENTS"].tolist(), [5])
+
+    def test_zips_before_the_first_month_are_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ["december-2022_x.zip", "january-2023_x.zip", "march-2023_x.zip"]:
+                (Path(d) / name).write_bytes(b"")
+            with mock.patch.object(appointments_step2, "RAW_DIR", Path(d)), \
+                 mock.patch.object(appointments_step2, "SINCE", pd.Timestamp("2023-01-01")):
+                got = [p.name for _, p in appointments_step2.zips_newest_first()]
+        self.assertEqual(got, ["march-2023_x.zip", "january-2023_x.zip"])
+
+    def test_unknown_date_style_stops_the_run(self):
+        with self.assertRaises(SystemExit):
+            appointments_step2.clean(self.chunk(["2022/08/01"]))
 
 
 if __name__ == "__main__":

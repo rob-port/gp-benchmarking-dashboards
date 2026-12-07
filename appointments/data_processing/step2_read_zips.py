@@ -14,7 +14,8 @@ Description:
 1. Reads every zip in the raw folder, newest publication first.
 2. Reads each Practice_Level_Crosstab_*.csv inside it (about a million rows a month).
 3. Each zip covers 3 months. Where months overlap between publications, the newest
-   publication is kept (later publications can revise earlier months).
+   publication is kept (later publications can revise earlier months). Months before
+   common/settings.py APPOINTMENTS_SINCE are left out.
 4. Saves the three files. Takes about 15 minutes; no internet needed.
 
 Next: step3_make_bundle.py
@@ -43,6 +44,7 @@ RAW_DIR = PROJECT_ROOT / "data" / "appointments" / "raw"
 OUT_DIR = PROJECT_ROOT / "data" / "appointments" / "processed"
 
 sys.path.insert(0, str(PROJECT_ROOT))   # so the shared helpers in common/ can be imported
+from common import settings
 from common.months import parse_month_slug
 
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -75,13 +77,19 @@ def publication_month(zip_path: Path) -> date | None:
     return parse_month_slug(zip_path.name.split("_", 1)[0])
 
 
+# The first month kept (common/settings.py APPOINTMENTS_SINCE): older months in the raw folder's
+# zips (e.g. from a longer history once downloaded) are left out
+SINCE = pd.Timestamp(settings.APPOINTMENTS_SINCE + "-01")
+
+
 def zips_newest_first() -> list[tuple[date, Path]]:
+    """The zips to read, newest first: any that end before SINCE are left out."""
     found = []
     for p in RAW_DIR.glob("*.zip"):
         pub = publication_month(p)
         if pub is None:
             print(f"Note: skipping {p.name} (its name doesn't start with the publication month)")
-        else:
+        elif pd.Timestamp(pub) >= SINCE:
             found.append((pub, p))
     if not found:
         raise SystemExit(f"No zips in {RAW_DIR}. Run step1_download.py first.")
@@ -101,12 +109,20 @@ def zips_newest_first() -> list[tuple[date, Path]]:
 not_numbers: dict[str, int] = {}
 
 
+# The files for August to November 2022 have no appointment status: every appointment in them
+# is given the status "Unknown", so the DNA rate is left out for those months (measures.RULES
+# maxUnknown) and the status filter has nothing to filter
+NO_STATUS = "Unknown"
+
+
 def clean(chunk: pd.DataFrame) -> pd.DataFrame:
     """Tidy one batch of rows: capital column names,
     trimmed practice codes, single spaces in labels (the source has "8  to 14 Days"),
-    real dates instead of "01AUG2026", and counts as numbers (anything else is counted as 0
-    and noted in not_numbers)."""
+    real dates instead of "01AUG2026" (or "01-Dec-22" in some 2022-23 files), and counts as
+    numbers (anything else is counted as 0 and noted in not_numbers)."""
     chunk.columns = [c.strip().upper() for c in chunk.columns]
+    if "APPT_STATUS" not in chunk:
+        chunk["APPT_STATUS"] = NO_STATUS
     missing = [c for c in ["GP_CODE", "APPOINTMENT_MONTH_START_DATE", "COUNT_OF_APPOINTMENTS", *DIMS] if c not in chunk]
     if missing:
         raise SystemExit(f"Columns missing from the practice-level file: {missing} (it has {list(chunk.columns)}). "
@@ -114,8 +130,13 @@ def clean(chunk: pd.DataFrame) -> pd.DataFrame:
     chunk["GP_CODE"] = chunk["GP_CODE"].str.strip().str.upper()
     for c in DIMS:
         chunk[c] = chunk[c].str.replace(r"\s+", " ", regex=True).str.strip()
-    chunk["APPOINTMENT_MONTH"] = pd.to_datetime(
-        chunk.pop("APPOINTMENT_MONTH_START_DATE").str.strip(), format="%d%b%Y")
+    written = chunk.pop("APPOINTMENT_MONTH_START_DATE").str.strip()
+    month = pd.to_datetime(written, format="%d%b%Y", errors="coerce")
+    month = month.fillna(pd.to_datetime(written, format="%d-%b-%y", errors="coerce"))
+    if month.isna().any():
+        raise SystemExit(f"Dates not understood: {sorted(written[month.isna()].unique())[:5]}. "
+                         "NHS England may have changed how it writes them.")
+    chunk["APPOINTMENT_MONTH"] = month
     raw = chunk["COUNT_OF_APPOINTMENTS"].str.strip()
     n = pd.to_numeric(raw, errors="coerce")
     for v, k in raw[n.isna()].fillna("(blank)").value_counts().items():
@@ -148,6 +169,10 @@ def read_zip(zip_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             if not CSV_NAME_PATTERN.search(Path(name).name):
                 continue
             found: dict[str, set] = {d: set() for d in DIMS}   # the values in this file, to check
+            with zf.open(name) as fh:   # (the header, to see whether the file has a status)
+                has_status = "APPT_STATUS" in fh.readline().decode("utf-8-sig").upper()
+            if not has_status:
+                print(f"    note: {name} has no appointment status, so its DNA rate is left out")
             with zf.open(name) as fh:
                 for chunk in pd.read_csv(io.TextIOWrapper(fh, encoding="utf-8-sig"),
                                          dtype=str, chunksize=200_000):
@@ -157,7 +182,7 @@ def read_zip(zip_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
                     parts.append(chunk.groupby(KEYS + DIMS, as_index=False, dropna=False)
                                  ["COUNT_OF_APPOINTMENTS"].sum())
                     details.append(chunk[KEYS + [c for c in DETAILS if c in chunk]].drop_duplicates(KEYS))
-            measures.check_values(found, f"{zip_path.name} / {name}")
+            measures.check_values(found, f"{zip_path.name} / {name}", skip=set() if has_status else {"APPT_STATUS"})
     if not_numbers:
         print(f"    note: {sum(not_numbers.values()):,} counts weren't numbers and were counted as 0: "
               + ", ".join(f"'{v}' x{k:,}" for v, k in not_numbers.items()))
@@ -212,6 +237,8 @@ def run() -> None:
     for pub, zip_path in zips_newest_first():
         print(f"Publication {pub:%B %Y} ({zip_path.name})")
         breakdown, details = read_zip(zip_path)
+        breakdown = breakdown[breakdown["APPOINTMENT_MONTH"] >= SINCE]
+        details = details[details["APPOINTMENT_MONTH"] >= SINCE]
         new = set(practice_months(details)) - seen
         seen.update(new)
         keep = lambda df: df[practice_months(df).isin(new)]

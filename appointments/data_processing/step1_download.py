@@ -14,7 +14,7 @@ Description:
    folder names, so they have to be read from the page) and downloads the zip.
 3. Works back one publication at a time. Each zip covers 3 months, so it stops once a zip
    reaches back to the oldest month wanted: --since (default common/settings.py
-   APPOINTMENTS_SINCE, e.g. 2024-01), or --months back from the newest publication.
+   APPOINTMENTS_SINCE, e.g. 2023-01), or --months back from the newest publication.
 4. Zips already in the raw folder aren't downloaded again (the page isn't even opened),
    except that the newest publications' pages (common/settings.py RECHECK_EDITIONS) are
    always checked: a zip NHS England has replaced is downloaded again. Each page's
