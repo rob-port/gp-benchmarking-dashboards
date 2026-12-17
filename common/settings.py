@@ -12,6 +12,7 @@ PRACTICES = ["L81015", "Y02578"]   # Charlotte Keel Medical Practice, Broadmead 
 PATIENTS_SINCE = "2021-10"         # first "Patients Registered at a GP Practice" edition
 APPOINTMENTS_SINCE = "2023-01"     # first month of appointments (per-practice files start Aug 2022, but before Dec 2022 have no DNAs)
 WORKFORCE_MONTHS = 25              # workforce: this many monthly editions, counting back from the newest
+QOF_SINCE = "2019-20"              # QOF: first financial year (when personalised care adjustments replaced exceptions)
 
 # Local names. Anything not listed uses NHS England's and the ONS's own names.
 GROUP_NAMES = {("L81015", "Y02578"): "BrisDoc"}    # workforce: the practices added together
@@ -22,7 +23,10 @@ NAME_SPELLINGS = {"Brisdoc": "BrisDoc"}             # spellings kept in practice
 # Stale data: an update fails (exit code 1) if the newest edition it can find is more than this
 # many months before the current month. Normally the newest is 1 month back for patients and
 # 2 for appointments and workforce, so these allow about a month's delay at NHS England.
-MAX_LAG_MONTHS = {"patients": 2, "appointments": 3, "workforce": 3}
+MAX_LAG_MONTHS = {"patients": 2, "appointments": 3, "workforce": 3,
+                  # QOF is yearly: counted from the year's last month (March), and each year comes
+                  # out in late summer, so normally 5 to 17 months back
+                  "qof": 20}
 # Revised files: the newest few editions' pages are checked on every run, and a file NHS England
 # has replaced (e.g. ..._V2.zip) is downloaded again
 RECHECK_EDITIONS = 2

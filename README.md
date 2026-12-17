@@ -1,6 +1,6 @@
 # NHS GP practice benchmarking
 
-Benchmarking dashboards built from NHS England's monthly GP statistics for BrisDoc's practices, Charlotte Keel (L81015) and Broadmead (Y02578). They can be built for any practice in England. Each page is a single HTML file that works offline.
+Benchmarking dashboards built from NHS England's monthly (and, for QOF, yearly) GP statistics for BrisDoc's practices, Charlotte Keel (L81015) and Broadmead (Y02578). They can be built for any practice in England. Each page is a single HTML file that works offline.
 
 ## Dashboards
 
@@ -9,19 +9,20 @@ Benchmarking dashboards built from NHS England's monthly GP statistics for BrisD
 | `appointments_benchmark.html` | `appointments/dashboards/benchmarking/update.py` | appointments, patients |
 | `patients_benchmark.html` | `patients/dashboards/benchmarking/update.py` | patients |
 | `workforce_benchmark.html` | `workforce/dashboards/benchmarking/update.py` | workforce |
+| `qof_benchmark.html` | `qof/dashboards/benchmarking/update.py` | QOF (see `qof/README.md`) |
 
-Each update script downloads any new NHS editions. If nothing is new, it stops there, which takes seconds. Otherwise it processes the data and rebuilds its page. `run_all.py` runs all three.
+Each update script downloads any new NHS editions. If nothing is new, it stops there, which takes seconds. Otherwise it processes the data and rebuilds its page. `run_all.py` runs all four.
 
 ## Layout
 
 ```
-run_all.py            runs the three benchmark update scripts (--only <dashboard> ... for some)
+run_all.py            runs the four benchmark update scripts (--only <dashboard> ... for some)
 common/
   settings.py         defaults: practices, how far back each topic goes, local names, stale-data limits, scheduling
   pipeline.py         runs an update: lock, downloads, skip if nothing new, steps, log
   dashboard_shared.*  the colours, style and chart code every benchmark page shares (built into each page)
   ...                 helpers: months, downloading, practice names, building pages
-<topic>/              appointments/, patients/, workforce/
+<topic>/              appointments/, patients/, workforce/, qof/
   data_processing/    step1_download.py, step2_..., run in number order
   dashboards/benchmarking/   update.py, build_dashboard.py, template.html
 site/                 build.py: the website; publish.py: update and publish it; schedule.py: weekly on a Mac
@@ -61,7 +62,7 @@ The defaults are in `common/settings.py`.
 
 ## Website
 
-The website has the same three benchmark pages, but anyone can pick up to four practices in BNSSG ICB (`SITE_ICB` in `common/settings.py`) on the page. They're still compared with every practice in England. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
+The website has the same four benchmark pages, but anyone can pick up to four practices in BNSSG ICB (`SITE_ICB` in `common/settings.py`) on the page. They're still compared with every practice in England. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
 
 ```bash
 .venv/bin/python run_all.py --web --force    # the data files (data/<topic>/web/)

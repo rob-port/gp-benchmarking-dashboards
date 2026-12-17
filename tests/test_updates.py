@@ -64,7 +64,7 @@ class UpdatePlanTests(unittest.TestCase):
             _, plan, _ = options(update, [])
             topics = {s.split("/")[0] for s in scripts(plan)}
             want = {"patients_benchmark": {"patients"}, "workforce_benchmark": {"workforce"},
-                    "appointments_benchmark": {"patients", "appointments"}}[dashboard]
+                    "appointments_benchmark": {"patients", "appointments"}, "qof_benchmark": {"qof"}}[dashboard]
             self.assertEqual(topics, want, dashboard)
             self.assertTrue(all("step1_download" in s.script or "lookups" in s.script for s in plan.fetch), dashboard)
             self.assertTrue(plan.make[-1].script.endswith("build_dashboard.py"), dashboard)
@@ -92,9 +92,9 @@ class RunAllTests(unittest.TestCase):
         a.update(kw)
         return Namespace(**a)
 
-    def test_defaults_are_the_three_benchmarks(self):
+    def test_defaults_are_the_four_benchmarks(self):
         got = dict(run_all.commands(self.args()))
-        self.assertEqual(list(got), ["patients_benchmark", "appointments_benchmark", "workforce_benchmark"])
+        self.assertEqual(list(got), ["patients_benchmark", "appointments_benchmark", "workforce_benchmark", "qof_benchmark"])
         self.assertEqual(got["patients_benchmark"][1:], ["--practices", *settings.PRACTICES])
 
     def test_other_practices(self):

@@ -40,7 +40,7 @@ SITE = PROJECT_ROOT / "site_out"
 BRANCH = "gh-pages"
 STATE = PROJECT_ROOT / "data" / ".state" / "published.json"   # what was last published
 LOG_DIR = PROJECT_ROOT / "logs" / "publish"
-TOPICS = ["patients", "appointments", "workforce"]
+TOPICS = ["patients", "appointments", "workforce", "qof"]
 
 
 class Log:

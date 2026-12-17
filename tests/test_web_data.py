@@ -145,6 +145,18 @@ class AppointmentsTests(unittest.TestCase):
                 self.assertEqual(decode(f["data"][i][m], self.n["dims"]), decode(cells, cube["dims"]), f"practice {i}, month {m}")
 
 
+class QofTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        need(web_dir("qof") / "national.json")
+        cls.n = load(web_dir("qof") / "national.json")
+
+    def test_only_the_site_icb(self):
+        self.assertEqual({p[2] for p in self.n["practices"]}, {settings.SITE_ICB})
+        self.assertEqual(self.n["site"], list(range(len(self.n["practices"]))))
+        self.assertEqual(list(self.n["icbs"]), [settings.SITE_ICB])
+
+
 class WorkforceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -286,6 +298,15 @@ class WebPageTests(unittest.TestCase):
             for i in bc["data"]:
                 for m, cells in enumerate(bc["data"][i]):
                     self.assertEqual(decode(pc["data"][i][m], pc["dims"]), decode(cells, bc["dims"]), f"practice {i}, month {m}")
+
+    def test_qof(self):
+        page, b = self.page_bundle("qof", DATA / "qof" / "cleaned" / "qof_bundle.json",
+                                   lambda b: [b["practices"][i][0] for i in b["choices"]])
+        if page["years"] != b["years"] or page["practices"] != b["practices"]:
+            self.skipTest("the bundle and the web files were made for different data or ICBs; run both again")
+        for x in (page, b):
+            x["dates"].pop("built")
+        self.assertEqual(page, b)
 
     def test_workforce(self):
         page, b = self.page_bundle("workforce", DATA / "workforce" / "cleaned" / "workforce_bundle.json",

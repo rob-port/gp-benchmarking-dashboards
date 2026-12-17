@@ -5,7 +5,7 @@ Date: 4/11/2026
 inputs: --practices <practice codes> --la <local authority> --group-name <name>
         --name <name for this run's folders> --force --web --only <dashboard> ...
 output: dashboards/appointments_benchmark.html, dashboards/patients_benchmark.html,
-        dashboards/workforce_benchmark.html (a log per dashboard in logs/)
+        dashboards/workforce_benchmark.html, dashboards/qof_benchmark.html (a log per dashboard in logs/)
 
     python run_all.py
     python run_all.py --practices <code> --name "Other practice"
@@ -33,6 +33,7 @@ DASHBOARDS = {
     "patients_benchmark":     "patients/dashboards/benchmarking/update.py",
     "appointments_benchmark": "appointments/dashboards/benchmarking/update.py",
     "workforce_benchmark":    "workforce/dashboards/benchmarking/update.py",
+    "qof_benchmark":          "qof/dashboards/benchmarking/update.py",
 }
 
 
@@ -61,7 +62,7 @@ def main():
     p.add_argument("--name", help="saves the pages in dashboards/<name>/ (default: straight into dashboards/)")
     p.add_argument("--force", action="store_true", help="remake every page even if there's no new data")
     p.add_argument("--web", action="store_true",
-                   help="also write the website's data files for every practice (data/<topic>/web/)")
+                   help="also write the website's data files (data/<topic>/web/)")
     p.add_argument("--only", nargs="+", choices=list(DASHBOARDS), metavar="DASHBOARD",
                    help="update just these: " + ", ".join(DASHBOARDS))
     a = p.parse_args()

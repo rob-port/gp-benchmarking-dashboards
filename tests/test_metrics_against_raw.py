@@ -31,6 +31,7 @@ DATA = ROOT / "data"
 APPTS_BUNDLE = DATA / "appointments" / "cleaned" / "benchmark_bundle.json"
 PATIENTS_BUNDLE = DATA / "patients" / "cleaned" / "patients_benchmark_bundle.json"
 WORKFORCE_BUNDLE = DATA / "workforce" / "cleaned" / "workforce_bundle.json"
+QOF_BUNDLE = DATA / "qof" / "cleaned" / "qof_bundle.json"
 
 
 def load(path: Path) -> dict:
@@ -149,6 +150,42 @@ class WorkforceAgainstRaw(unittest.TestCase):
                 self.assertAlmostEqual(G["gpq"][m][i] + G["trn"][m][i] + G["loc"][m][i], num("TOTAL_GP_FTE")[code], places=3)
                 for key, col in [("nurse", "TOTAL_NURSES_FTE"), ("dpc", "TOTAL_DPC_FTE"), ("admin", "TOTAL_ADMIN_FTE")]:
                     self.assertAlmostEqual(G[key][m][i], num(col)[code], places=4, msg=f"{code} {key}")
+
+
+@unittest.skipUnless(QOF_BUNDLE.exists(), "no QOF bundle: run the QOF update first")
+class QofAgainstRaw(unittest.TestCase):
+    def test_latest_year(self):
+        B = load(QOF_BUNDLE)
+        y, year = len(B["years"]) - 1, B["years"][-1]
+        f = sorted((DATA / "qof" / "raw").glob(f"{year}_*.zip"))[0]
+        a = read_zipped_csv(f, lambda n: n.upper().startswith("ACHIEVEMENT_"))
+        a["V"] = pd.to_numeric(a["VALUE"])
+        ind = read_zipped_csv(f, lambda n: n.upper().startswith("MAPPING_INDICATORS_"))
+        prev = read_zipped_csv(f, lambda n: n.upper().startswith("PREVALENCE_"))
+        reg = next(c for c in ["REGISTER", "REGISTER_SIZE"] if c in prev)
+        size = next(c for c in ["PRACTICE_LIST_SIZE", "PATIENT_LIST_SIZE"] if c in prev)
+        available = pd.to_numeric(ind["INDICATOR_POINT_VALUE"]).sum()
+        M, codes = B["measures"], [p[0] for p in B["practices"]]
+        for code in practices_to_check(B):
+            with self.subTest(practice=code):
+                i, r = codes.index(code), a[a["PRACTICE_CODE"] == code]
+                got = lambda m: r.loc[r["MEASURE"] == m].set_index("INDICATOR_CODE")["V"]
+                self.assertEqual(M["points"]["n"][y][i], [round(got("ACHIEVED_POINTS").sum(), 2), available])
+                num, den, pca = got("NUMERATOR"), got("DENOMINATOR"), got("PCAS")
+                for k in den.index:
+                    if den[k] > 0:
+                        self.assertEqual(M[f"ach:{k}"]["n"][y][i], [num[k], den[k]], k)
+                    if den[k] + pca[k] > 0:
+                        self.assertEqual(M[f"pca:{k}"]["n"][y][i], [pca[k], den[k] + pca[k]], k)
+                p = prev[(prev["PRACTICE_CODE"] == code) & (prev["GROUP_CODE"] == "DM")]
+                self.assertEqual(M["prev:DM"]["n"][y][i], [int(p[reg].iloc[0]), int(p[size].iloc[0])])
+        # England: the median of points achieved, for every practice with at least the minimum list
+        total = prev[prev["PATIENT_LIST_TYPE"].str.upper() == "TOTAL"].assign(L=lambda d: pd.to_numeric(d[size]))
+        big = set(total.loc[total["L"] >= B["rules"]["minList"], "PRACTICE_CODE"])
+        pts = a[a["MEASURE"] == "ACHIEVED_POINTS"].groupby("PRACTICE_CODE")["V"].sum()
+        pts = pts.reindex(sorted(set(a["PRACTICE_CODE"]) & big)).fillna(0) / available
+        self.assertEqual(M["points"]["eng"][y]["n"], len(pts))
+        self.assertAlmostEqual(M["points"]["eng"][y]["q"][50], pts.median(), places=5)
 
 
 if __name__ == "__main__":

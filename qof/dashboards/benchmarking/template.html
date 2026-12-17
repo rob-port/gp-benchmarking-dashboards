@@ -1,0 +1,350 @@
+<title>__TITLE__</title>
+<style>
+/*__SHARED_CSS__*/
+/* ================================================================ STYLE
+   Light design in NHS identity colours, matching the other benchmarking dashboards. The
+   colours and the rules every benchmarking page shares are in common/dashboard_shared.css. */
+
+/* Page heading: an NHS blue band */
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; justify-content: space-between;
+         background: var(--blue); color: #fff; border-radius: 8px; padding: 18px 20px; }
+header .eyebrow, header .sub, header .meta, header .label, header .meta div { color: rgba(255,255,255,.88); }
+header h1, header b { color: #fff; }
+header a { color: #fff; }
+
+/* Toolbar: practice, compare with, year, clinical area, and what the indicator cards show */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 12px 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#areaSel { max-width: 320px; }
+
+/* What the clinical area is */
+.areanote { margin: 0; padding: 0 2px; color: var(--text-2); font-size: 13px; }
+
+/* Measure cards (click one to show it below) */
+.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.card .lab { font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+             overflow: hidden; min-height: 2.6em; }
+.card .lab b { color: var(--text); }
+.mrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; }
+.mrow i { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.mrow .mn { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow b { font-size: 18px; font-weight: 700; }
+.mrow .mp { grid-column: 2 / -1; font-size: 11.5px; color: var(--text-2); text-align: right; white-space: nowrap; }
+.empty { grid-column: 1 / -1; padding: 16px; color: var(--text-2); }
+
+/* Detail panel: two charts, legend, table */
+.panel { padding: 14px 16px 10px; min-width: 0; }
+.ptitle { margin-bottom: 6px; }
+.ptitle p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; max-width: 110ch; }
+.chart { width: 100%; height: 380px; }
+details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--text-2); font-weight: 600; }
+.note { font-size: 12px; }
+
+/* Narrower screens: stack things */
+@media (max-width: 1080px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } }
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 10px 11px 6px; }
+  .card .val { font-size: 22px; }
+  .card .spark { height: 30px; }
+}
+</style>
+
+<!-- ================================================================ PAGE LAYOUT
+     Empty boxes with ids; the script below fills them in. -->
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">QOF benchmarking · Practice <span id="gpCode"></span></div>
+      <h1 id="gpName"></h1>
+      <div class="sub" id="gpIcb"></div>
+    </div>
+    <div class="meta">
+      <div><b id="rangeAll"></b></div>
+      <div><a href="https://digital.nhs.uk/data-and-information/publications/statistical/quality-and-outcomes-framework-achievement-prevalence-and-exceptions-data" target="_blank" rel="noopener">NHS England, Quality and Outcomes Framework</a></div>
+      <div class="dates" id="dates"></div>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Choose what to compare">
+    <div class="ctl"><label class="label" for="practiceSel">Practice</label><select id="practiceSel"></select></div>
+    <div class="ctl"><span class="label" id="cmpL">Compare with</span>
+      <div class="seg" role="group" aria-labelledby="cmpL" id="segCmp">
+        <button type="button" data-v="england">England</button><button type="button" data-v="icb">ICB</button>
+      </div>
+    </div>
+    <div class="ctl"><label class="label" for="yearSel">Year</label><select id="yearSel"></select></div>
+    <div class="ctl"><label class="label" for="areaSel">Clinical area</label><select id="areaSel"></select></div>
+    <div class="ctl" id="showCtl"><span class="label" id="showL">Indicators show</span>
+      <div class="seg" role="group" aria-labelledby="showL" id="segShow">
+        <button type="button" data-v="ach">Achievement</button><button type="button" data-v="pca">PCAs</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="areanote" id="areaNote"></p>
+  <section class="cards" id="cards" aria-label="Measures"></section>
+
+  <section class="panel" aria-labelledby="detailH">
+    <div class="ptitle"><h2 id="detailH"></h2><p id="detailSub"></p></div>
+    <div class="charts">
+      <div><h3 class="label">Over time</h3><div id="trendChart" class="chart"></div></div>
+      <div><h3 class="label" id="rankH"></h3><div id="rankChart" class="chart"></div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <details><summary id="tableSum">Table: practices in the ICB</summary><div class="tablewrap" id="table"></div></details>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+/*__SHARED_JS__*/
+/* ================================================================ 1. DATA AND SMALL TOOLS
+   B is the bundle of data from qof/data_processing/step3_make_bundle.py (qof_bundle.json):
+   the QOF years, the ICB's practices, the clinical areas, indicators and registers, and for
+   each measure (B.measures[key]):
+     n    each year, each practice's [numerator, denominator] (null if it has no figure)
+     eng  each year, England's percentiles 0 to 100 (q) and how many practices have a figure (n)
+     pos  each year, for each practice, how many other practices in England have a lower and a
+          higher figure
+   Keys: "points" (all of QOF), "points:<area>", "prev:<register>", "ach:<indicator>",
+   "pca:<indicator>". The ICB comparison is worked out here from n; England's comes ready-made. */
+const B = /*__DATA__*/null;
+const years = B.years;
+let SEL = [B.self], ME = B.self, NAME = B.practice.name;
+const shortName = i => B.practices[i][1].replace(/\s+(medical practice|medical centre|medical center|health centre|surgery|practice)$/i, "");
+
+/* ================================================================ 2. MEASURES
+   Every measure is a share: numerator / denominator, shown as a percentage to 1 place
+   (rounded as Excel's ROUND). */
+const pct1 = v => roundAway(v * 100, 1).toFixed(1) + "%";
+const fmt = v => v == null ? "–" : pct1(v);
+const fmtN = x => nf.format(x);
+const areaName = a => (B.areas[a] || [a])[0];
+const indName = code => { const d = B.indicators[code]; return d && d.desc ? d.desc : `${areaName(d ? d.area : "")} indicator`; };
+function measureInfo(key) {
+  const [kind, code] = key.split(":");
+  if (kind === "points") return { label: code ? `${areaName(code)} points` : "QOF points",
+    short: code ? `<b>${esc(areaName(code))}</b> points` : "<b>QOF points</b> achieved",
+    about: (code ? `Points achieved in ${areaName(code)}` : "QOF points achieved") + ", as a share of the points available.",
+    counts: (n, d) => `${fmtN(n)} of ${fmtN(d)} points` };
+  if (kind === "prev") { const who = B.registers[code]; return { label: `${areaName(code)} prevalence`,
+    short: `<b>${esc(areaName(code))}</b> prevalence`,
+    about: `Patients on the ${areaName(code).toLowerCase()} register, as a share of ${who ? "patients " + who : "all patients"}.`,
+    counts: (n, d) => `${fmtN(n)} of ${fmtN(d)} patients` }; }
+  const d = B.indicators[code] || {}, pca = kind === "pca";
+  return { label: `${code} ${pca ? "PCAs" : "achievement"}`,
+    short: `<b>${esc(code)}</b> ${esc(indName(code))}`,
+    about: `${code}: ${indName(code)}` + (pca
+      ? " · PCAs: patients taken out of the indicator (personalised care adjustments), as a share of those it would otherwise apply to."
+      : " · Achievement: patients who met the indicator, as a share of those it applies to (after PCAs)."),
+    counts: (n, dd) => pca ? `${fmtN(n)} of ${fmtN(dd)} patients taken out` : `${fmtN(n)} of ${fmtN(dd)} patients`, indicator: code };
+}
+const value = (key, y, i) => { const c = B.measures[key] && B.measures[key].n[y][i]; return c ? c[0] / c[1] : null; };
+const hasYear = (key, y) => !!(B.measures[key] && B.measures[key].eng[y]);
+// "Higher than 82%", or "Same as 90%" when most of the group has the same figure (common in QOF,
+// where many practices get every point)
+function rank(w) {
+  if (w.higherThan == null) return "";
+  const same = 1 - w.higherThan - w.lowerThan;
+  return same >= 0.5 ? `Same as ${Math.round(same * 100)}%` : position(w);
+}
+
+/* ================================================================ 3. COMPARISON GROUPS
+   ICB: the ICB's other practices (the practices shown are left out of the median and ranking).
+   England: every other practice in England, from the ready-made percentiles and positions. */
+const groupName = (g, long) => g === "england" ? "England" : long ? B.practice.icbName + " ICB" : "ICB";
+function groupStats(y, key, g) {
+  const M = B.measures[key];
+  if (g === "england") {
+    const e = M && M.eng[y];
+    const who = SEL.map(i => {
+      const v = value(key, y, i), p = M && M.pos[y][i], n = e ? e.n - 1 : 0;
+      return { i, v, higherThan: p && n > 0 ? p[0] / n : null, lowerThan: p && n > 0 ? p[1] / n : null };
+    });
+    return { n: e ? e.n : 0, vals: e ? e.q : [], who, me: who[0].v, med: e ? e.q[50] : null, p25: e ? e.q[25] : null,
+      p75: e ? e.q[75] : null, higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+  }
+  const vals = B.icb.filter(i => !SEL.includes(i)).map(i => value(key, y, i)).filter(v => v != null).sort((a, b) => a - b);
+  const n = vals.length;
+  const who = SEL.map(i => {
+    const v = value(key, y, i);
+    return { i, v, higherThan: v == null || !n ? null : vals.filter(x => x < v).length / n,
+                   lowerThan: v == null || !n ? null : vals.filter(x => x > v).length / n };
+  });
+  return { n, vals, who, me: who[0].v, med: quantile(vals, .5), p25: quantile(vals, .25), p75: quantile(vals, .75),
+    higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+}
+
+/* ================================================================ 4. PAGE STATE AND CONTROLS
+   The clinical area decides the cards: for all of QOF, the points in each area; for one area,
+   its points, its register's prevalence and its indicators (achievement or PCAs). */
+const state = { cmp: B.icb.length > 1 ? "icb" : "england", year: years.length - 1, area: "", show: "ach", measure: "points" };
+// The areas, clinical first, then by name
+const AREAS = Object.keys(B.areas).sort((a, b) => (B.areas[a][1] === "CL" ? 0 : 1) - (B.areas[b][1] === "CL" ? 0 : 1)
+  || areaName(a).localeCompare(areaName(b)));
+const areaKeys = a => [`points:${a}`, `prev:${a}`, ...Object.keys(B.indicators).filter(c => B.indicators[c].area === a)
+  .sort().map(c => `${state.show}:${c}`)].filter(k => B.measures[k]);
+// The cards for the current area and year (measures with no figures that year are left out)
+function cardKeys() {
+  const keys = state.area ? areaKeys(state.area) : ["points", ...AREAS.map(a => `points:${a}`)];
+  return keys.filter(k => hasYear(k, state.year));
+}
+
+function setup() {
+  $("gpIcb").textContent = B.practice.icbName + " ICB";
+  $("rangeAll").textContent = years.length > 1 ? `${years[0]} to ${years[years.length - 1]}` : years[0];
+  $("dates").textContent = datesText(B.dates);
+
+  B.choices.forEach(i => $("practiceSel").add(new Option(B.practices[i][1], i)));
+  if (B.choices.length > 1)
+    $("practiceSel").add(new Option(B.choices.length === 2 ? "Both practices" : `All ${B.choices.length} practices`, "all"));
+  $("practiceSel").value = ME;
+  $("practiceSel").onchange = e => {
+    SEL = e.target.value === "all" ? B.choices.slice() : [+e.target.value];
+    ME = SEL[0];
+    NAME = SEL.length > 1 ? andList(SEL.map(shortName)) : B.practices[ME][1];
+    render();
+  };
+
+  years.forEach((y, k) => $("yearSel").add(new Option(y, k)));
+  $("yearSel").value = state.year;
+  $("yearSel").onchange = e => { state.year = +e.target.value; render(); };
+
+  $("areaSel").add(new Option("All of QOF", ""));
+  AREAS.forEach(a => $("areaSel").add(new Option(areaName(a), a)));
+  $("areaSel").onchange = e => { state.area = e.target.value; state.measure = null; render(); };
+
+  $("segCmp").querySelectorAll("button").forEach(b => b.onclick = () => { state.cmp = b.dataset.v; render(); });
+  $("segShow").querySelectorAll("button").forEach(b => b.onclick = () => {
+    state.show = b.dataset.v;
+    state.measure = state.measure && state.measure.replace(/^(ach|pca):/, state.show + ":");
+    render();
+  });
+}
+
+function heading() {
+  $("gpCode").textContent = SEL.map(i => B.practices[i][0]).join(" · ");
+  $("gpName").textContent = NAME;
+  document.title = NAME + " QOF Benchmarking";
+}
+
+/* ================================================================ 5. MEASURE CARDS */
+function cards() {
+  $("segCmp").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.cmp));
+  $("segShow").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.show));
+  $("showCtl").hidden = !state.area;
+  const y = state.year, keys = cardKeys();
+  if (!keys.includes(state.measure)) state.measure = keys[0] || null;
+  const area = state.area && B.areas[state.area];
+  $("areaNote").textContent = area ? `${area[0]} (${area[2]} domain), ${years[y]}. Click a card to see it below.`
+    : `Points achieved in each clinical area, ${years[y]}. Pick a clinical area to see its prevalence and indicators.`;
+  if (!keys.length) {
+    $("cards").innerHTML = `<p class="empty card">No figures for ${esc(areaName(state.area))} in ${esc(years[y])}: try another year.</p>`;
+    return;
+  }
+  $("cards").innerHTML = keys.map(k => `<button type="button" class="card" data-m="${esc(k)}" aria-pressed="${k === state.measure}">
+      <span class="lab" title="${esc(measureInfo(k).about)}">${measureInfo(k).short}</span><span class="val"></span>
+      <span class="cmp"></span><span class="pos"></span><span class="spark"></span><span class="hint"></span></button>`).join("");
+  $("cards").querySelectorAll(".card").forEach(c => {
+    const k = c.dataset.m, st = groupStats(y, k, state.cmp), v = c.querySelector(".val");
+    if (SEL.length > 1) {
+      v.className = "val multi";
+      v.innerHTML = st.who.map((w, j) => `<span class="mrow"><i style="background:${colourOf(j)}"></i>`
+        + `<span class="mn">${esc(shortName(w.i))}</span><b>${fmt(w.v)}</b><span class="mp">${esc(rank(w))}</span></span>`).join("");
+    } else {
+      v.textContent = fmt(st.me);
+      c.querySelector(".pos").textContent = rank(st);
+    }
+    c.querySelector(".cmp").innerHTML = st.med == null ? "No comparison" : `${groupName(state.cmp)} median <b>${fmt(st.med)}</b>`;
+    const pts = measureInfo(k).indicator && B.indicators[measureInfo(k).indicator].pts[y];
+    c.querySelector(".hint").textContent = years[y] + (pts != null ? ` · ${pts} points` : "");
+    c.onclick = () => { state.measure = k; render(); };
+    drawSparkline(c.querySelector(".spark"), years, years.map((_, yy) => groupStats(yy, k, state.cmp)));
+  });
+}
+
+/* ================================================================ 6. DETAIL PANEL (the chosen measure) */
+function detail() {
+  const key = state.measure, g = state.cmp;
+  if (!key) { $("detailH").textContent = ""; $("detailSub").textContent = ""; ["trendChart", "rankChart"].forEach(id => Plotly.purge(id));
+    $("legend").innerHTML = ""; $("table").innerHTML = ""; return; }
+  const info = measureInfo(key), st = groupStats(state.year, key, g);
+  $("detailH").textContent = info.label;
+  $("detailSub").textContent = `${info.about} Compared with ${groupName(g, true)}`
+    + (g === "england" ? " (every other practice in England)." : " (its other practices).");
+  $("rankH").textContent = `In ${years[state.year]}`;
+  trendChart(key, g);
+  rankChart(key, g, st);
+  table(key, info);
+}
+
+// Left chart: each practice shown (its own colour) against the group median (dashed) and middle half (grey band)
+function trendChart(key, g) {
+  const S = years.map((_, y) => groupStats(y, key, g)), x = years, band = rgba(css("--grey"), 0.35);
+  const traces = [
+    { x, y: S.map(s => s.p75), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip", connectgaps: false },
+    { x, y: S.map(s => s.p25), type: "scatter", mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: band,
+      customdata: S.map(s => [fmt(s.p25), fmt(s.p75)]), hovertemplate: "Middle 50%: %{customdata[0]} to %{customdata[1]}<extra></extra>" },
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines+markers", line: { color: css("--text"), width: 2, dash: "dash" },
+      marker: { size: 5, color: css("--text") }, hovertemplate: "Median: %{y:.1%}<extra></extra>" },
+    ...SEL.map((i, j) => ({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines+markers",
+      line: { color: colourOf(j), width: 2.5 }, marker: { size: 7, color: colourOf(j) },
+      hovertemplate: `${esc(SEL.length > 1 ? shortName(i) : NAME)}: %{y:.1%}<extra></extra>` })),
+  ];
+  Plotly.react("trendChart", traces, layout({
+    xaxis: { type: "category", showgrid: false, linecolor: css("--line"), ticks: "outside", tickcolor: css("--line"), fixedrange: true },
+    yaxis: valueAxis({ tickformat: ".0%", rangemode: "tozero" }), hovermode: "x unified", showlegend: false,
+  }), PLOT_OPTIONS);
+  $("legend").innerHTML = SEL.map((i, j) => `<span><i class="ln" style="border-color:${colourOf(j)}"></i>${esc(B.practices[i][1])}</span>`).join("")
+    + `<span><i class="ln dash" style="border-color:${css("--text")}"></i>${esc(groupName(g))} median</span>`
+    + `<span><i style="background:${band}"></i>Middle 50%</span>`
+    + `<span><i style="background:${css("--grey")};border-radius:50%;width:8px;height:8px"></i>`
+    + (g === "england" ? "England, every 1% of practices" : "Other practices") + `</span>`;
+}
+
+// Right chart: the group as dots (for England, one dot per percentile), with each practice shown as a big dot
+function rankChart(key, g, st) {
+  const y = state.year;
+  if (g === "england") {
+    const q = st.vals;
+    drawRankChart("rankChart", { row: q, st, hv: fmt, others: q.map((_, k) => k),
+      label: k => `England, ${k === 0 ? "lowest" : k === 100 ? "highest" : k + (k % 10 === 1 && k !== 11 ? "st" : k % 10 === 2 && k !== 12 ? "nd" : k % 10 === 3 && k !== 13 ? "rd" : "th") + " percentile"}: ${fmt(q[k])}`,
+      name: w => SEL.length > 1 ? shortName(w.i) : NAME, tickformat: ".0%", notNegative: true,
+      dot: { size: 6, opacity: 0.6, outline: 0 } });
+    return;
+  }
+  const row = B.practices.map((_, i) => value(key, y, i));
+  drawRankChart("rankChart", { row, st, hv: fmt, others: B.icb.filter(i => !SEL.includes(i) && row[i] != null),
+    label: i => `${esc(B.practices[i][1])}: ${fmt(row[i])}`, name: w => SEL.length > 1 ? shortName(w.i) : NAME,
+    tickformat: ".0%", notNegative: true });
+}
+
+// "Show as a table": the ICB's practices, with their counts and their position in England
+function table(key, info) {
+  const y = state.year, M = B.measures[key], e = M.eng[y];
+  const list = B.icb.filter(i => value(key, y, i) != null).sort((a, b) => value(key, y, b) - value(key, y, a));
+  const body = list.map((i, k) => {
+    const c = M.n[y][i], p = M.pos[y][i], j = SEL.indexOf(i);
+    const dot = j >= 0 && SEL.length > 1 ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+    const eng = p && e && e.n > 1 ? rank({ higherThan: p[0] / (e.n - 1), lowerThan: p[1] / (e.n - 1) }) : "";
+    return `<tr class="${j >= 0 ? "me" : ""}"><td>${k + 1}</td><td>${dot}${esc(B.practices[i][1])} <span class="code">${B.practices[i][0]}</span></td>`
+      + `<td>${esc(info.counts(c[0], c[1]))}</td><td>${fmt(c[0] / c[1])}</td><td>${esc(eng)}</td></tr>`;
+  }).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Rank</th><th>Practice</th><th>Counts</th><th>${esc(info.label)}</th><th>In England</th></tr></thead>`
+    + `<tbody>${body}</tbody></table><p class="note">${nf.format(list.length)} practices in the ICB, ${esc(years[y])}`
+    + (e ? `; ${nf.format(e.n)} in England` : "") + `. Practices with under ${nf.format(B.rules.minList)} patients are left out.</p>`;
+}
+
+/* ================================================================ 7. DRAW EVERYTHING */
+function render() { heading(); cards(); detail(); }
+setup();
+render();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+</script>

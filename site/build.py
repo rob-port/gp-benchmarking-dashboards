@@ -50,6 +50,8 @@ SOURCES = {
                   ("NHS England Organisation Data Service", "https://www.odsdatasearchandexport.nhs.uk/"),
                   ("OHID Fingertips (IMD 2025)", "https://fingertips.phe.org.uk/"),
                   ("postcodes.io (ONS Postcode Directory)", "https://postcodes.io/")],
+    "qof": [("NHS England, Quality and Outcomes Framework",
+             NHS + "quality-and-outcomes-framework-achievement-prevalence-and-exceptions-data")],
 }
 # Postcodes (workforce's local authority groups): the ONS Postcode Directory's own attribution
 EXTRA_CREDITS = {"workforce": "Contains OS data © Crown copyright and database right. Contains Royal Mail data "
@@ -65,6 +67,9 @@ PAGES = {
     "workforce.html": ("workforce", "Workforce Benchmarking", "Workforce",
                        "GP, nurse, direct patient care and admin staff per 10,000 patients, patients per GP, "
                        "and the mix of roles, compared with the local authority, ICB and England."),
+    "qof.html": ("qof", "QOF Benchmarking", "QOF",
+                 "Quality and Outcomes Framework points by clinical area, disease prevalence, and each indicator's "
+                 "achievement and personalised care adjustments, year by year."),
 }
 e = html.escape
 
@@ -133,14 +138,19 @@ def plain_page(title: str, body: str, style: str = "", script: str = "") -> str:
 # SECTION 2: The home page and the privacy note
 
 def coverage(topic: str) -> dict:
-    """What a topic's data covers: first and last month, and when NHS England published it."""
+    """What a topic's data covers: first and last month (or QOF year), and when NHS England published it."""
     n = json.loads((web_dir(topic) / "national.json").read_text(encoding="utf-8"))
     meta = n.get("meta", n)
-    return {"from": meta["months"][0], "to": meta["months"][-1], "published": (meta.get("dates") or {}).get("published")}
+    periods = meta.get("months") or meta["years"]
+    return {"from": periods[0], "to": periods[-1], "published": (meta.get("dates") or {}).get("published")}
 
 
 def month_name(m: str) -> str:
-    return datetime.strptime(m[:7], "%Y-%m").strftime("%b %Y")
+    """'2026-10-01' -> 'Oct 2026'; a QOF year ('2025-26') stays as it is."""
+    try:
+        return datetime.strptime(m[:7], "%Y-%m").strftime("%b %Y")
+    except ValueError:
+        return m
 
 
 HOME_STYLE = """
@@ -149,7 +159,7 @@ HOME_STYLE = """
 .hero p { margin: 6px 0 0; max-width: 75ch; color: rgba(255,255,255,.9); font-size: 15px; }
 .find { padding: 14px 16px; }
 .find p { margin: 4px 0 10px; color: var(--text-2); }
-.dashes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.dashes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .dash { display: flex; flex-direction: column; gap: 6px; padding: 16px; text-decoration: none; color: inherit; }
 .dash:hover, .dash:focus-visible { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); outline: none; }
 .dash h2 { color: var(--blue); }
@@ -212,7 +222,7 @@ def home_page(version: str) -> str:
         when = f"{month_name(c['from'])} to {month_name(c['to'])}" + (
             f" · published {datetime.strptime(c['published'], '%Y-%m-%d').strftime('%-d %b %Y')}" if c["published"] else "")
         cards.append(f'<a class="card dash" href="{page}" data-keep><h2>{e(short)}</h2><p>{e(about)}</p>'
-                     f'<span class="when">{e(when)}</span><span class="go">Open {e(short.lower())} →</span></a>')
+                     f'<span class="when">{e(when)}</span><span class="go">Open {e(short if short.isupper() else short.lower())} →</span></a>')
     body = f"""<div class="wrap">
   {nav(None)}
   <header class="hero">
