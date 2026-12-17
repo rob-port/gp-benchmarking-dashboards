@@ -500,7 +500,19 @@ function table(meas, g) {
 /* 7. DRAW EVERYTHING
    render() redraws the whole page; every button and drop-down calls it. */
 function render() { heading(); filterStatus(); cards(); detail(); }
+
+// "Download CSV": every measure, month by month, for the practices shown and the comparison chosen
+// (with its filters; common/dashboard_shared.js)
+const downloadOptions = () => ({
+  topic: "appointments", period: "Month", codes: SEL.map(i => B.practices[i][0]), cmp: groupName(state.cmp),
+  names: SEL.map(i => `${B.practices[i][1]} (${B.practices[i][0]})`),
+  compared: groupName(state.cmp, true) + (filtering() ? ", " + filterText() : ""),
+  periods: months.slice(0, lastWithData + 1).map((m, k) => ({ label: m.slice(0, 7), k })),
+  measures: MEASURES.map(k => ({ label: MEAS[k].label + (ignoredNote(k) ? ` (${ignoredNote(k).toLowerCase()})` : ""),
+    pct: MEAS[k].pct, stats: m => groupStats(m, k, state.cmp) })),
+});
 setup();
+addDownload(downloadOptions);
 render();
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });

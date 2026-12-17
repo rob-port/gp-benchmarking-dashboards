@@ -25,7 +25,8 @@ common/
 <topic>/              appointments/, patients/, workforce/, qof/
   data_processing/    step1_download.py, step2_..., run in number order
   dashboards/benchmarking/   update.py, build_dashboard.py, template.html
-site/                 build.py: the website; publish.py: update and publish it; schedule.py: weekly on a Mac
+site/                 build.py: the website; downloads.py: its Data page's files; publish.py: update and
+                      publish it; schedule.py: weekly on a Mac
 tests/                python -m unittest discover tests (test_metrics_against_raw.py checks the pages' figures
                       against the raw NHS files, once the data is downloaded)
 vendor/               Plotly, built into each page
@@ -74,8 +75,16 @@ Each page is the same `template.html` as the single-file page. `common/dashboard
 
 `site_out/` also has:
 - a home page, with a practice search and how up to date each dashboard is;
+- a Data page (`data.html`), with each topic's figures to download (see below);
 - a privacy note;
 - each page's sources, with the Open Government Licence attribution.
+
+### Sharing the data
+
+There are two ways to get the figures:
+
+- **Download CSV**, on every dashboard: on the website and in the single-file pages. It saves every measure over the whole period (for patients, the period chosen), for the practices shown, with the comparison group's median, quartiles and number of practices. The comparison, filters and (for workforce) the GP definition and comparator option are the ones currently chosen. Percentages are 0–100, unrounded. The code is `figuresCSV` and `addDownload` in `common/dashboard_shared.js`, and each template's `downloadOptions`.
+- **The Data page**: one zip per topic in `site_out/downloads/`, each holding a CSV and a README (columns, rules for blank figures, sources and licence). `site/downloads.py` makes them from the same `data/<topic>/web/national.json` the dashboards load, so they match the site. Patients, appointments and workforce cover every practice in England, month by month. QOF covers the practices in `SITE_ICB`, with England's median and quartiles, because the site doesn't keep every practice's QOF figures. Together they add about 30 MB to the site.
 
 The site's name (`SITE_TITLE`) and visitor counting (`GOATCOUNTER`) are set in `common/settings.py`. Counting is off until a GoatCounter code is set. When it's on, it counts the pages opened and the practice codes looked at, without cookies. A dashboard's first visit downloads about 5–10 MB once the host compresses the files.
 

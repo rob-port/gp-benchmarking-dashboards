@@ -597,7 +597,19 @@ window.workforceCheck = function () {
 
 /* ================================================================ 12. DRAW EVERYTHING */
 function render() { heading(); cards(); detail(); roleMix(); quality(); }
+
+// "Download CSV": every ratio, month by month, for the practices shown (or added up) and the
+// comparison chosen (common/dashboard_shared.js)
+const downloadOptions = () => ({
+  topic: "workforce", period: "Month", codes: S().idx.map(i => P[i][0]), cmp: cmpName(),
+  names: LINES().map(l => l.idx.length === 1 ? `${l.name} (${P[l.idx[0]][0]})` : `${l.name} (${l.idx.map(i => P[i][0]).join(" + ")})`),
+  compared: cmpName() + (state.strict ? ", leaving out estimated and flagged figures" : ", all with data"),
+  periods: months.map((m, k) => ({ label: m.slice(0, 7), k })),
+  measures: MEASURES.map(k => ({ label: MEAS[k].label() + (k === "gp" ? ` (${GPDEF[state.gpdef]})` : ""),
+    stats: m => groupStats(k, m) })),
+});
 setup();
+addDownload(downloadOptions);
 render();
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });

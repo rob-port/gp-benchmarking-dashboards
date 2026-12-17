@@ -343,7 +343,24 @@ function table(key, info) {
 
 /* ================================================================ 7. DRAW EVERYTHING */
 function render() { heading(); cards(); detail(); }
+
+// "Download CSV": every measure (all areas, prevalence, and each indicator's achievement and PCAs),
+// year by year, for the practices shown and the comparison chosen (common/dashboard_shared.js)
+const downloadOptions = () => {
+  const inds = a => Object.keys(B.indicators).filter(c => B.indicators[c].area === a).sort();
+  const keys = ["points", ...AREAS.map(a => `points:${a}`),
+    ...AREAS.flatMap(a => [`prev:${a}`, ...inds(a).map(c => `ach:${c}`), ...inds(a).map(c => `pca:${c}`)])].filter(k => B.measures[k]);
+  return {
+    topic: "qof", period: "Year", codes: SEL.map(i => B.practices[i][0]), cmp: groupName(state.cmp),
+    names: SEL.map(i => `${B.practices[i][1]} (${B.practices[i][0]})`), compared: groupName(state.cmp, true),
+    periods: years.map((y, k) => ({ label: y, k })),
+    measures: keys.map(k => { const info = measureInfo(k);
+      return { label: info.indicator ? `${info.label}: ${indName(info.indicator)}` : info.label, pct: true,
+               stats: y => groupStats(y, k, state.cmp) }; }),
+  };
+};
 setup();
+addDownload(downloadOptions);
 render();
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });

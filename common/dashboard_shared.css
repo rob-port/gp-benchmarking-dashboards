@@ -67,3 +67,9 @@ tr.me td { font-weight: 700; color: var(--blue); }
 i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .code, .note { color: var(--text-2); }
 .toolbar { box-shadow: 0 2px 4px rgba(33,43,50,.06); }
+/* The "Download CSV" button, at the end of the toolbar (addDownload in dashboard_shared.js) */
+.ctl.dl { margin-left: auto; }
+.dlbtn { font: inherit; font-size: 13px; color: var(--blue); background: var(--card); border: 1px solid var(--blue);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.dlbtn:hover { background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
+.dlbtn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

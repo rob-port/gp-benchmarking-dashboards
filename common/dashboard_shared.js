@@ -139,3 +139,49 @@ function drawRankChart(id, o) {
     shapes, annotations: notes, showlegend: false, hovermode: "closest",
   }), PLOT_OPTIONS);
 }
+
+/* DOWNLOAD: the figures behind the page, as a CSV file (the "Download data" button in the toolbar).
+   One row per measure and month (or year): each practice shown, then the comparison group's
+   median, quartiles and how many practices it has, as the page works them out for the current
+   choices (comparison group, filters, practices). Figures are unrounded; percentages are 0-100.
+   o: topic (for the file name), period ("Month" or "Year"), periods [{ label, k }],
+      measures [{ label, pct, stats(k) }] (stats(k): the page's own group figures for period k),
+      names (a column heading per practice shown), compared (e.g. "BNSSG ICB, women aged 25–44"),
+      codes (the practices' codes) and cmp (the comparison's short name), for the file name. */
+function figuresCSV(o) {
+  const num = (v, pct) => v == null || !isFinite(v) ? "" : String(+(pct ? v * 100 : v).toPrecision(10));
+  const rows = [["Measure", o.period, ...o.names, "Compared with", "Comparison median", "Comparison lower quartile",
+                 "Comparison upper quartile", "Practices in comparison"]];
+  o.measures.forEach(M => o.periods.forEach(p => {
+    const st = M.stats(p.k);
+    rows.push([M.label + (M.pct ? " (%)" : ""), p.label, ...st.who.map(w => num(w.v, M.pct)), o.compared,
+               num(st.med, M.pct), num(st.p25, M.pct), num(st.p75, M.pct), st.n]);
+  }));
+  return rows;
+}
+const csvCell = v => /[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+const csvText = rows => rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+const fileWord = s => String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// The button, at the end of the toolbar. make() gives figuresCSV's options for the current choices.
+function addDownload(make) {
+  const bar = document.querySelector(".toolbar");
+  if (!bar) return;
+  const box = document.createElement("div");
+  box.className = "ctl dl";
+  box.innerHTML = `<span class="label" id="dlL">Data</span><button type="button" class="dlbtn" id="dlBtn" aria-describedby="dlL"
+    title="Every measure over the whole period, for the practices shown and the comparison chosen">Download CSV</button>`;
+  box.querySelector("button").onclick = () => {
+    const o = make();
+    // the byte-order mark tells Excel the file is UTF-8 (practice names, the "–" in age groups)
+    saveFile(`${fileWord(o.topic)}_${o.codes.map(fileWord).join("_")}_vs_${fileWord(o.cmp)}.csv`,
+             "﻿" + csvText(figuresCSV(o)), "text/csv;charset=utf-8");
+  };
+  bar.appendChild(box);
+}

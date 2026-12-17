@@ -19,6 +19,8 @@ Description:
 2. The home page (index.html) says what each dashboard shows and how up to date it is, and
    finds a practice to open them on (from data/practices.json, a small list made here).
 3. The privacy note (privacy.html) says what's counted, if anything (settings.GOATCOUNTER).
+4. The Data page (data.html) has each topic's figures to download: a zip of a CSV and a README
+   in downloads/ (made by site/downloads.py from the same data files).
 The data files are hard-linked from data/<topic>/web/ rather than copied, so the build is
 quick and takes no extra space; the chart library is one shared file.
 """
@@ -38,6 +40,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from common import settings
 from common.dashboard import PAGE_HEAD, PLOTLY_FILE, SHARED, WEB_CSS, inline_plotly, render_web_page
 from common.web_data import web_dir
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import downloads   # site/downloads.py: the Data page's files
 
 OUT = PROJECT_ROOT / "site_out"
 OGL = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
@@ -113,6 +118,7 @@ def nav(current: str | None) -> str:
     here = ' aria-current="page"'
     links = "".join(f'<a href="{page}" data-keep{here if page == current else ""}>{e(short)}</a>'
                     for page, (_, _, short, _) in PAGES.items())
+    links += f'<a href="data.html"{here if current == "data.html" else ""}>Data</a>'
     return f'<nav class="sitenav" aria-label="Site"><a class="home" href="./">{e(settings.SITE_TITLE)}</a>{links}</nav>'
 
 
@@ -125,7 +131,15 @@ def footer(topics: list[str]) -> str:
             f'Contains public sector information licensed under the <a href="{OGL}" rel="noopener">Open Government Licence v3.0</a>. '
             f'{e(extra)}</p>'
             f'<p>Figures are as NHS England publishes them; this site is not an official NHS publication. '
-            f'<a href="privacy.html">Privacy</a> · <a href="./">All dashboards</a></p></footer>')
+            f'<a href="data.html">Download the data</a> · <a href="privacy.html">Privacy</a> · <a href="./">All dashboards</a></p></footer>')
+
+
+def credit(topic: str) -> str:
+    """The sources and licence as plain text, for a download's README."""
+    names = "; ".join(f"{n} ({u})" for n, u in SOURCES[topic])
+    return (f"Sources: {names}.\nContains public sector information licensed under the Open Government Licence v3.0 "
+            f"({OGL}).\n{EXTRA_CREDITS.get(topic, '')}\nFigures are as NHS England publishes them, worked out as on the "
+            f"{settings.SITE_TITLE} dashboards; this is not an official NHS publication.").replace("\n\n", "\n")
 
 
 def plain_page(title: str, body: str, style: str = "", script: str = "") -> str:
@@ -269,6 +283,48 @@ def privacy_page() -> str:
     return plain_page("Privacy · " + settings.SITE_TITLE, body, ".panel h1 { color: var(--text); } .panel p { max-width: 75ch; }")
 
 
+DATA_STYLE = """
+.lead { padding: 18px 20px; }
+.lead p { margin: 6px 0 0; max-width: 85ch; color: var(--text-2); }
+.files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.file { display: flex; flex-direction: column; gap: 6px; padding: 16px; }
+.file h2 { color: var(--blue); }
+.file p { margin: 0; color: var(--text-2); }
+.file .when { font-size: 12px; margin-top: auto; padding-top: 6px; }
+.file a.get { align-self: flex-start; font-weight: 600; color: #fff; background: var(--blue); border-radius: 6px;
+  padding: 6px 12px; text-decoration: none; }
+.file a.get:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 860px) { .files { grid-template-columns: minmax(0, 1fr); } }
+"""
+
+
+def data_page(files: dict) -> str:
+    """The Data page: a card per topic with its download (files: topic -> downloads.write_zip's answer)."""
+    cards = []
+    for page, (topic, _, short, _) in PAGES.items():
+        f, c = files[topic], coverage(topic)
+        when = f"{month_name(c['from'])} to {month_name(c['to'])} · {f['rows']:,} rows · {f['bytes'] / 1e6:,.1f} MB zipped"
+        cards.append(f'<section class="card file" aria-labelledby="h_{topic}"><h2 id="h_{topic}">{e(short)}</h2>'
+                     f'<p>{e(f["about"])}</p><span class="when">{e(when)}</span>'
+                     f'<a class="get" href="downloads/{topic}.zip" download>Download {e(short if short.isupper() else short.lower())} data (CSV, zipped)</a>'
+                     f'<a href="{page}">Open the {e(short if short.isupper() else short.lower())} dashboard</a></section>')
+    body = f"""<div class="wrap">
+  {nav("data.html")}
+  <section class="panel lead">
+    <h1>Download the data</h1>
+    <p>The figures behind the dashboards, to use in your own analysis. Each download is a zip with a CSV file (one row
+       per practice and month; for QOF, per practice, year and measure) and a README that explains the columns, the
+       rules for leaving figures out, and the sources. They're made from the same files as the dashboards, so they
+       match what the dashboards show.</p>
+    <p>For just the practices you're looking at, use <b>Download CSV</b> on a dashboard: it saves every measure, month by
+       month, for the practices shown and the comparison you've chosen, with its median and quartiles.</p>
+  </section>
+  <div class="files">{"".join(cards)}</div>
+</div>
+{footer(list(SOURCES))}"""
+    return plain_page("Data · " + settings.SITE_TITLE, body, DATA_STYLE)
+
+
 def practice_list() -> list:
     """The practices the site lets you pick (settings.SITE_ICB) in any of the three topics, for the
     home page's search: [code, name, ICB], from the topic with the most recent figures for it
@@ -305,6 +361,13 @@ def main():
         link_tree(web_dir(topic), OUT / "data" / topic)
         print(f"Wrote {OUT / page}")
     (OUT / "data" / "practices.json").write_text(json.dumps(practice_list(), separators=(",", ":")), encoding="utf-8")
+    files = {}
+    for page, (topic, _, short, _) in PAGES.items():
+        n = json.loads((web_dir(topic) / "national.json").read_text(encoding="utf-8"))
+        files[topic] = downloads.write_zip(topic, f"{settings.SITE_TITLE}: {short} data", n,
+                                           OUT / "downloads" / f"{topic}.zip", credit(topic), icb_name())
+        print(f"Wrote {OUT / 'downloads' / (topic + '.zip')} ({files[topic]['rows']:,} rows, {files[topic]['bytes'] / 1e6:,.1f} MB)")
+    (OUT / "data.html").write_text(data_page(files), encoding="utf-8")
     (OUT / "index.html").write_text(home_page(version), encoding="utf-8")
     (OUT / "privacy.html").write_text(privacy_page(), encoding="utf-8")
     (OUT / ".nojekyll").write_text("")   # GitHub Pages: serve the files as they are
