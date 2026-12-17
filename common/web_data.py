@@ -6,6 +6,11 @@ topic writes a folder of JSON files that the web pages load when they need them.
     data/<topic>/web/<kind>/<key>.json  extra detail for one ICB, local authority or practice,
                                         loaded when a practice that needs it is picked
 
+Only practices in settings.SITE_ICB can be picked on the site, so the extra detail is only
+written for them (and their ICB and local authorities). national.json still has every
+practice's headline figures, for the England comparison, and lists the ones that can be
+picked in "site" (their numbers).
+
 The bundle steps write these with --web; the single-file pages (no --web) are unchanged.
 """
 
@@ -15,6 +20,8 @@ import json
 import re
 import shutil
 from pathlib import Path
+
+from common import settings
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,6 +34,14 @@ def web_dir(topic: str) -> Path:
 def file_key(s: str) -> str:
     """A code or name made safe for a file name: 'E06000023' -> 'E06000023', 'Bristol, City of' -> 'Bristol_City_of'."""
     return re.sub(r"[^A-Za-z0-9]+", "_", str(s)).strip("_")
+
+
+def site_practices(codes: list[str], icb_of: dict) -> list[int]:
+    """The numbers of the practices that can be picked on the site: those in settings.SITE_ICB."""
+    out = [i for i, c in enumerate(codes) if icb_of.get(c) == settings.SITE_ICB]
+    if not out:
+        raise SystemExit(f"No practices in ICB {settings.SITE_ICB} (common/settings.py SITE_ICB)")
+    return out
 
 
 class WebWriter:

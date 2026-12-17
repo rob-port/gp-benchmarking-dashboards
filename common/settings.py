@@ -36,6 +36,10 @@ LOCK_WAIT_MINUTES = 180
 LOGS_KEPT = 30
 
 # The website (site/build.py). Its pages open on PRACTICES when no practices are picked.
+# Only practices in SITE_ICB can be picked; the web data files keep the detail (the filters'
+# breakdown, workforce's role files) for those practices only. Every practice in England is
+# still in the comparisons, so the England medians and rankings are unchanged.
+SITE_ICB = "QUY"                    # NHS Bristol, North Somerset and South Gloucestershire ICB
 SITE_TITLE = "GP practice benchmarking"
 # Counting visitors: the GoatCounter code (the "xyz" of xyz.goatcounter.com, from a free account
 # at goatcounter.com), or None for no counting. GoatCounter sets no cookies and keeps nothing

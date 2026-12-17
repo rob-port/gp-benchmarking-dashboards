@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from common import settings
 from common.practices import short_icb
 from common.web_data import file_key, web_dir
 
@@ -47,6 +48,14 @@ def same_data(test: unittest.TestCase, bundle: dict, web: dict, months=lambda d:
     """Skip unless the web files were made from the same data as the bundle (same months and practices)."""
     if months(web) != months(bundle) or [p[0] for p in web["practices"]] != [p[0] for p in bundle["practices"]]:
         test.skipTest("the bundle and the web files were made from different data; run both again")
+
+
+def site_only(test: unittest.TestCase, n: dict, web: Path) -> None:
+    """The practices that can be picked are those in settings.SITE_ICB, and the ICB detail is
+    only written for that ICB."""
+    test.assertEqual(n["site"], [i for i, p in enumerate(n["practices"]) if p[2] == settings.SITE_ICB])
+    test.assertTrue(n["site"])
+    test.assertEqual([f.stem for f in (web / "icb").glob("*.json")], [file_key(settings.SITE_ICB)])
 
 
 class PatientsTests(unittest.TestCase):
@@ -76,9 +85,8 @@ class PatientsTests(unittest.TestCase):
         f = load(self.web / "icb" / f"{file_key(icb)}.json")
         self.assertEqual(f["data"], self.b["cube"]["data"])
 
-    def test_every_icb_has_a_file(self):
-        for k in self.n["icbs"]:
-            self.assertTrue((self.web / "icb" / f"{file_key(k)}.json").exists(), k)
+    def test_only_the_site_icb(self):
+        site_only(self, self.n, self.web)
 
 
 def decode(cells: list[int], dims: list[dict]) -> dict[tuple, int]:
@@ -114,6 +122,11 @@ class AppointmentsTests(unittest.TestCase):
         icb = self.n["practices"][self.b["self"]][2]
         self.assertEqual([i for i, p in enumerate(self.n["practices"]) if p[2] == icb], self.b["icb"])
         self.assertEqual(self.n["icbs"][icb], self.b["practice"]["icbName"])
+
+    def test_only_the_site_icb(self):
+        if self.n["dims"] is None:
+            self.skipTest("the web data has no filters")
+        site_only(self, self.n, self.web)
 
     def test_filters(self):
         if not self.b["cube"]:
@@ -156,6 +169,17 @@ class WorkforceTests(unittest.TestCase):
         self.assertEqual(self.n["grids"], self.b["grids"])
         self.assertEqual(self.n["meta"]["minList"], self.b["meta"]["minList"])
         self.assertEqual(self.n["meta"]["flagRules"], self.b["meta"]["flagRules"])
+
+    def test_only_the_site_practices(self):
+        P = self.n["practices"]
+        site = [i for i, p in enumerate(P) if p[2] == settings.SITE_ICB]
+        self.assertEqual(self.n["site"], site)
+        self.assertEqual(sorted(f.stem for f in (self.web / "practice").glob("*.json")),
+                         sorted(file_key(P[i][0]) for i in site))
+        las = {P[i][3] for i in site if P[i][3]}
+        self.assertEqual(set(self.n["las"]), las)
+        self.assertEqual(sorted(f.stem for f in (self.web / "groups").glob("*.json")),
+                         sorted(["england", f"icb_{file_key(settings.SITE_ICB)}", *(f"la_{file_key(k)}" for k in las)]))
 
     def test_names(self):
         labels = self.b["meta"]["labels"]

@@ -23,8 +23,9 @@ chosen:
 The dashboard leaves out the PCN view, target ranges, peer groups and weighted patients
 (Rob, 26/11/2026). The rules (minimum list size, quality levels, flags) come from config.py
 and practice_table.py.
-With --web, writes the website's data instead (see common/web_data.py and write_web below), for
-every practice rather than the chosen ones, so the site can show any practice.
+With --web, writes the website's data instead (see common/web_data.py and write_web below):
+every practice's figures (for the comparisons), and the role mix and role files for the
+practices in settings.SITE_ICB, the only ones the site lets you pick, and their comparator groups.
 
 Next: ../dashboards/benchmarking/build_dashboard.py
 """
@@ -54,7 +55,8 @@ RAW_PRACTICE = DATA_DIR / "raw" / "practice"   # published.json: publication dat
 sys.path.insert(0, str(WORKFORCE_DIR.parent))   # so the shared helpers in common/ can be imported
 from common.dashboard import data_dates
 from common.practices import nice_name, short_icb
-from common.web_data import WebWriter, file_key
+from common import settings
+from common.web_data import WebWriter, file_key, site_practices
 
 # The FTE series the page needs, in this order (keys used by the page)
 # (all GPs = qualified + trainees + locums, so the page rebuilds the other GP definitions from
@@ -158,9 +160,10 @@ def roles_part(staff, months):
 
 # SECTION 4: The website's data
 
-def web_group_mix(tables, by_month, months):
-    """Role mix added up over every comparator group the site can offer: England, each ICB and
-    each local authority, with (1) and without (0) estimated and flagged practices. Rows are
+def web_group_mix(tables, by_month, months, wanted: dict[str, set]):
+    """Role mix added up over the comparator groups the site can offer (wanted: {"icb": ICB
+    codes, "la": local authority names}, and always England), with (1) and without (0)
+    estimated and flagged practices. Rows are
     laid out as in mix_part(). Unlike mix_part(), no practice is left out: the page takes the
     picked practices' own figures (from their practice files) back off when they're in the
     group and pass the same rules (list size, quality and flag, all in national.json)."""
@@ -181,6 +184,8 @@ def web_group_mix(tables, by_month, months):
                     parts[kind].append(vals.groupby(key[ok]).sum())
             for kind, key in keys.items():
                 for g in key.dropna().unique():
+                    if kind != "england" and g not in wanted[kind]:
+                        continue
                     row = []
                     for sums in parts[kind]:
                         r = sums.loc[g] if g in sums.index else pd.Series(0.0, index=sums.columns)
@@ -195,10 +200,13 @@ def write_web(prac, staff, months):
                          [code, name, ICB code, local authority code, IMD 2025] from each one's
                          latest month; icbs {code: [short name, full name]}; las {code: [name,
                          short name, area wording]}; the grids (as in the bundle)
-    groups/<kind>_<key>.json   role mix added up over one comparator group (england, icb_<code>,
-                         la_<code>): {"0": rows, "1": rows}, one row per month (None if the group
-                         has no practices that month); see web_group_mix()
-    practice/<code>.json each practice's ICB code per month (for taking it back off its group's
+                         national.json also lists the practices that can be picked in site
+                         (their numbers), and las only has those practices' local authorities
+    groups/<kind>_<key>.json   role mix added up over one comparator group (england,
+                         icb_<SITE_ICB>, la_<code> for the picked practices' local authorities):
+                         {"0": rows, "1": rows}, one row per month (None if the group has no
+                         practices that month); see web_group_mix()
+    practice/<code>.json for each practice that can be picked: its ICB code per month (for taking it back off its group's
                          role mix), role mix per month (None if absent that month), and FTE and
                          headcount per role per month (as roles.data in the bundle)"""
     C.PRACTICES, C.HOME_ICB, C.LOCAL_LA = {}, None, None   # nobody is singled out
@@ -210,18 +218,22 @@ def write_web(prac, staff, months):
         la = pd.read_csv(subjects.POSTCODE_LA, dtype=str, usecols=["LA_CODE", "LA_NAME"]).dropna().drop_duplicates()
         la_codes = la.groupby("LA_NAME")["LA_CODE"].first().to_dict()
     la_code = lambda name: la_codes.get(name, file_key(name)) if isinstance(name, str) else None
+    # The practices the site lets you pick, and their local authorities
+    site = site_practices(codes, last["ICB_CODE"].to_dict())
+    site_codes = [codes[i] for i in site]
+    site_las = set(last.loc[site_codes, "LA_NAME"].dropna())
 
     # Role mix per practice per month, and every comparator group's totals
     s = staff[(staff["MEASURE"] == "FTE") & staff["LEVEL"].eq("role")]
     s = s.assign(MIX=s["STAFF_GROUP"] + ": " + s["CATEGORY"])
     by_month = {m: s[s["MONTH"] == m].pivot_table(index="PRAC_CODE", columns="MIX", values="VALUE", aggfunc="sum")
                    .reindex(index=tables[m].index, columns=MIX_KEYS).fillna(0) for m in months}
-    groups = web_group_mix(tables, by_month, months)
+    groups = web_group_mix(tables, by_month, months, {"icb": {settings.SITE_ICB}, "la": site_las})
 
-    # Every role for every practice (as roles_part(), for everyone)
+    # Every role for the practices that can be picked (as roles_part())
     stems = list(dict.fromkeys(["GP", *C.GP_DEFINITIONS, *C.GP_ROLES, "NURSES", *C.NURSE_ROLES, "DPC",
                                 *C.DPC_CATEGORIES, "ADMIN", *C.ADMIN_ROLES]))
-    roles = (staff[staff["ROLE_STEM"].isin(stems)]
+    roles = (staff[staff["ROLE_STEM"].isin(stems) & staff["PRAC_CODE"].isin(site_codes)]
              .pivot_table(index=["PRAC_CODE", "ROLE_STEM"], columns=["MONTH", "MEASURE"], values="VALUE", aggfunc="sum")
              .reindex(columns=pd.MultiIndex.from_product([months, ["FTE", "HC"]])))
 
@@ -244,7 +256,8 @@ def write_web(prac, staff, months):
         "icbs": {k: [C.ICB_SHORT_NAMES.get(k, short_icb(n)), n] for k, n in
                  last.sort_values("MONTH").groupby("ICB_CODE")["ICB_NAME"].last().items() if k in used_icbs},
         "las": {la_code(n): [n, subjects.area_short_name(n), C.AREA_DESCRIPTIONS.get(n, f"the {n} local authority area")]
-                for n in sorted(last["LA_NAME"].dropna().unique())},
+                for n in sorted(site_las)},
+        "site": site,
         "grids": grids,
     })
     for (kind, key), rows in groups.items():
@@ -253,7 +266,7 @@ def write_web(prac, staff, months):
     mix_rows = {m: dict(zip(by_month[m].index, by_month[m].to_numpy().tolist())) for m in months}
     icb_rows = {m: tables[m]["ICB_CODE"].to_dict() for m in months}
     role_codes = set(roles.index.get_level_values(0))
-    for c in codes:
+    for c in site_codes:
         if c in role_codes:
             d = roles.loc[c].reindex(stems).to_numpy()
             role_data = [[[0 if pd.isna(d[r, 2 * k]) else r3(d[r, 2 * k]), 0 if pd.isna(d[r, 2 * k + 1]) else r3(d[r, 2 * k + 1])]
@@ -265,7 +278,8 @@ def write_web(prac, staff, months):
             "mix": [[r3(v) for v in mix_rows[m][c]] if c in mix_rows[m] else None for m in months],
             "roles": role_data,
         })
-    print(f"Web data: {len(codes):,} practices, {len(groups)} comparator groups; {months[0][:7]} to {months[-1][:7]}")
+    print(f"Web data: {len(codes):,} practices, {len(site)} to pick from in {settings.SITE_ICB}, "
+          f"{len(groups)} comparator groups; {months[0][:7]} to {months[-1][:7]}")
     w.finish()
 
 
@@ -275,7 +289,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subjects.add_arguments(p)
     p.add_argument("--web", action="store_true", help="write the website's data files (data/workforce/web/) "
-                   "for every practice instead of the bundle (--practices, --la and --group-name are then ignored)")
+                   "instead of the bundle (--practices, --la and --group-name are then ignored)")
     a = p.parse_args()
     prac, staff, _ = load_processed()
     months = sorted(prac["MONTH"].unique())

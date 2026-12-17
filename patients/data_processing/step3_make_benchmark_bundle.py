@@ -6,7 +6,7 @@ inputs: --practice <practice_code> --choices <practice codes for the page's drop
 reads:  data/patients/processed/all_practices_list_size.csv       (from step2_read_files.py)
         data/patients/processed/practice_lookup.csv               (each practice's name and ICB; step 2)
 output: data/patients/cleaned/patients_benchmark_bundle.json
-        with --web instead: data/patients/web/ (national.json, and icb/<ICB code>.json for the filters)
+        with --web instead: data/patients/web/ (national.json, and icb/<SITE_ICB>.json for the filters)
 
 Description:
 Everything the patients benchmarking page needs to compare one practice's registered list
@@ -23,8 +23,8 @@ with every practice in England and every practice in its ICB, month by month:
 4. Saves it all as one bundle (JSON). The page works out the changes over whatever
    period is chosen, the shares, medians and ranks.
 With --web, writes the website's data instead (see common/web_data.py): the same grids for
-every practice, each practice's ICB, and the filters' breakdown for every ICB, one file each,
-so the site can show any practice.
+every practice (for the England comparison), each practice's ICB, and the filters' breakdown
+for the practices in settings.SITE_ICB, the only ones the site lets you pick.
 
 Next: ../dashboards/benchmarking/build_dashboard.py
 """
@@ -54,7 +54,7 @@ from common import settings
 from common.dashboard import data_dates
 from common.months import month_slug
 from common.practices import dropdown_choices, nice_name, short_icb
-from common.web_data import WebWriter, file_key
+from common.web_data import WebWriter, file_key, site_practices
 
 # The practice the page opens on, and the practices in the page's Practice drop-down (same
 # ICB), unless given with --practice and --choices. Set in common/settings.py.
@@ -156,28 +156,32 @@ def build_bundle(practice: str, wanted: list[str] = PRACTICE_CHOICES) -> dict:
 def write_web() -> None:
     """The website's data (see common/web_data.py):
     national.json   months; practices as [code, name, ICB code or None]; icbs {code: short name};
-                    the four grids; the rules; the dates; the filters' sexes and age groups
-    icb/<code>.json the filters' breakdown for each of the ICB's practices, {practice number: rows}
+                    site (the numbers of the practices that can be picked); the four grids, for
+                    every practice; the rules; the dates; the filters' sexes and age groups
+    icb/<code>.json for settings.SITE_ICB only: the filters' breakdown for each of its practices,
+                    {practice number: rows}
     """
     L, months, codes, idx, a = load()
     icb_of = {c: (a.loc[c, "ICB_CODE"] if c in a.index and pd.notna(a.loc[c, "ICB_CODE"]) else None) for c in codes}
     icbs = {k: short_icb(n) for k, n in a.dropna(subset=["ICB_CODE"]).groupby("ICB_CODE")["ICB_NAME"].first().items()
             if k in set(icb_of.values())}
+    site = site_practices(codes, icb_of)
     w = WebWriter("patients")
     w.write("national.json", {
         "months": months,
         "practices": [[c, nice_name(a.loc[c, "GP_NAME"]) if c in a.index else c, icb_of[c]] for c in codes],
         "icbs": icbs,
+        "site": site,
         **grids(L, months, codes),
         "rules": {"minList": MIN_LIST},
         "filters": {"sexes": FILTER_SEXES, "ages": FILTER_AGES},
         "dates": data_dates(RAW_DIR, month_slug(pd.Timestamp(months[-1]).date())),
     })
-    rows = filter_rows(L, set(codes), months)
-    for k in icbs:
-        members = [c for c in codes if icb_of[c] == k]
-        w.write(f"icb/{file_key(k)}.json", {"data": {str(idx[c]): rows.get(c, [None] * len(months)) for c in members}})
-    print(f"Web data: {len(codes):,} practices in {len(icbs)} ICBs; {months[0][:7]} to {months[-1][:7]}")
+    rows = filter_rows(L, {codes[i] for i in site}, months)
+    w.write(f"icb/{file_key(settings.SITE_ICB)}.json",
+            {"data": {str(i): rows.get(codes[i], [None] * len(months)) for i in site}})
+    print(f"Web data: {len(codes):,} practices in {len(icbs)} ICBs, {len(site)} to pick from in {settings.SITE_ICB}; "
+          f"{months[0][:7]} to {months[-1][:7]}")
     w.finish()
 
 

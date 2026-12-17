@@ -7,7 +7,7 @@ reads:  data/appointments/processed/all_practices_summary.csv        (from step2
         data/appointments/processed/all_practices_breakdown.csv.gz   (from step2_read_zips.py)
         data/patients/processed/all_practices_list_size.csv          (from patients/data_processing/step2_read_files.py)
 output: data/appointments/cleaned/benchmark_bundle.json
-        with --web instead: data/appointments/web/ (national.json, and icb/<ICB code>.json for the filters)
+        with --web instead: data/appointments/web/ (national.json, and icb/<SITE_ICB>.json for the filters)
 
 Description:
 Works out everything the benchmarking page shows, for how one practice compares with
@@ -21,8 +21,8 @@ every practice in England and every practice in its ICB, month by month:
 4. Saves it all as one bundle (JSON), ready for ../dashboards/benchmarking/build_dashboard.py.
 Takes about a minute.
 With --web, writes the website's data instead (see common/web_data.py): the same measures for
-every practice, each practice's ICB, and the filters' breakdown for every practice, one file
-per ICB, so the site can show any practice. Takes a few minutes.
+every practice (for the England comparison), each practice's ICB, and the filters' breakdown
+for the practices in settings.SITE_ICB, the only ones the site lets you pick.
 
 Next: ../dashboards/benchmarking/build_dashboard.py
 """
@@ -54,7 +54,7 @@ from common import settings
 from common.dashboard import data_dates
 from common.months import month_slug
 from common.practices import dropdown_choices, nice_name, short_icb
-from common.web_data import WebWriter, file_key
+from common.web_data import WebWriter, file_key, site_practices
 
 sys.path.insert(0, str(SCRIPT_DIR))
 import measures   # the measures' definitions: measures.py, next to this script
@@ -111,14 +111,13 @@ def read_breakdown(breakdown_csv: Path, codes: list[str], months: list[str]) -> 
 
 
 class AllBreakdown:
-    """The same breakdown as read_breakdown(), for every practice in England (for the website).
-    The combination numbers use every value found anywhere in England, so they're the same in
-    every ICB's file (and can differ from a single page's, which only numbers the values its
-    ICB has). Kept as compact arrays; rows_for() packs one practice when it's needed, as
-    packing all 35 million rows at once wouldn't fit in memory."""
+    """The same breakdown as read_breakdown(), for the website: for the practices in `only`,
+    numbered by their place in `codes` (every practice in England). The combination numbers use
+    every value found among those practices. Kept as compact arrays; rows_for() packs one
+    practice when it's needed."""
 
-    def __init__(self, breakdown_csv: Path, codes: list[str], months: list[str]):
-        code_pos = {c: i for i, c in enumerate(codes)}
+    def __init__(self, breakdown_csv: Path, codes: list[str], months: list[str], only: set[str]):
+        code_pos = {c: i for i, c in enumerate(codes) if c in only}
         month_pos = {m: i for i, m in enumerate(months)}
         seen = {k: {} for k in FILTER_DIMS}   # each dimension's values, numbered as first found
         parts = []
@@ -288,11 +287,13 @@ def build_bundle(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path 
 
 def write_web(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path | None) -> None:
     """The website's data (see common/web_data.py):
-    national.json   months; practices as [code, name, ICB code]; icbs {code: short name}; the
-                    five measures' grids; rules; defs; dims (the filters' values, numbered the
-                    same in every ICB file, or None without the breakdown); dates
-    icb/<code>.json for each of the ICB's practices: data {practice number: one list per month
-                    of [combination, count, ...]} and list {practice number: list size per month}
+    national.json   months; practices as [code, name, ICB code]; icbs {code: short name}; site
+                    (the numbers of the practices that can be picked); the five measures' grids,
+                    for every practice; rules; defs; dims (the filters' values, or None without
+                    the breakdown); dates
+    icb/<code>.json for settings.SITE_ICB only, each of its practices: data {practice number: one
+                    list per month of [combination, count, ...]} and list {practice number: list
+                    size per month}
     Each practice is in the ICB of its latest month, as on the single pages."""
     s, months = prepare(summary_csv, lists_csv)
     latest = s.sort_values("MONTH").groupby("GP_CODE").last()
@@ -300,10 +301,11 @@ def write_web(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path | N
     icb_of = latest["ICB_CODE"].to_dict()
     # one name per ICB, as spelt in its newest month (the spelling can change over time)
     icbs = {k: short_icb(n) for k, n in latest.sort_values("MONTH").groupby("ICB_CODE")["ICB_NAME"].last().items()}
+    site = site_practices(codes, icb_of)
     bd = None
     if breakdown_csv:
-        print("Reading the breakdown for every practice (a few minutes)")
-        bd = AllBreakdown(breakdown_csv, codes, months)
+        print(f"Reading the breakdown for the {len(site)} practices in {settings.SITE_ICB}")
+        bd = AllBreakdown(breakdown_csv, codes, months, {codes[i] for i in site})
     else:
         print("Note: all_practices_breakdown.csv.gz not found, so the web data has no filters (run step2_read_zips.py)")
 
@@ -312,6 +314,7 @@ def write_web(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path | N
         "months": months,
         "practices": [[c, nice_name(latest.loc[c, "GP_NAME"]), icb_of[c]] for c in codes],
         "icbs": icbs,
+        "site": site,
         **measure_grids(s, months, codes),
         "rules": RULES,
         "defs": share_defs(),
@@ -320,12 +323,12 @@ def write_web(summary_csv: Path, lists_csv: Path | None, breakdown_csv: Path | N
     })
     if bd:
         lists = grid(s, months, codes, "LIST")
-        for k in icbs:
-            members = [i for i, c in enumerate(codes) if icb_of[c] == k and i in bd.found]
-            w.write(f"icb/{file_key(k)}.json", {
-                "data": {str(i): bd.rows_for(i) for i in members},
-                "list": {str(i): [None if pd.isna(v) else float(v) for v in lists[codes[i]]] for i in members}})
-    print(f"Web data: {len(codes):,} practices in {len(icbs)} ICBs; {months[0][:7]} to {months[-1][:7]}")
+        members = [i for i in site if i in bd.found]
+        w.write(f"icb/{file_key(settings.SITE_ICB)}.json", {
+            "data": {str(i): bd.rows_for(i) for i in members},
+            "list": {str(i): [None if pd.isna(v) else float(v) for v in lists[codes[i]]] for i in members}})
+    print(f"Web data: {len(codes):,} practices in {len(icbs)} ICBs, {len(site)} to pick from in {settings.SITE_ICB}; "
+          f"{months[0][:7]} to {months[-1][:7]}")
     w.finish()
 
 

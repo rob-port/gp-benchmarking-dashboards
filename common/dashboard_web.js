@@ -9,6 +9,8 @@
    WEB (from the build): { data: folder of the topic's data files, defaults: practice codes
    when the address has none, max: most practices at once, version: added to the data files'
    addresses so a new build's files are fetched, not a saved copy }.
+   Only the practices in the data's "site" list (common/settings.py SITE_ICB) can be picked;
+   the others are still in the comparisons.
    The site's links marked data-keep (the other dashboards) get the same practices, and if the
    site counts visitors (SITE_COUNT, site/build.py) each practice looked at is counted.
    WEB_TOPIC (the topic's web.js): { build(national, picks, get) -> bundle,
@@ -35,7 +37,8 @@ function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^
   }
   const go = (codes, view) => location.assign(address(codes, view));
 
-  // The practices asked for: in the address, or else the defaults. Unknown codes are dropped (with a note).
+  // The practices asked for: in the address, or else the defaults. Codes that aren't in the data,
+  // or can't be picked on the site, are dropped (with a note).
   function picked(N, idx) {
     const asked = (params.get("p") || "").split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean);
     const known = list => [...new Set(list)].filter(c => idx.has(c)).slice(0, WEB.max);
@@ -47,7 +50,7 @@ function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^
 
   /* The picker: one chip per practice (its colour on the charts, name, code, remove button), and
      a search box to add one, by name or code. */
-  function picker(N, picks) {
+  function picker(N, picks, site) {
     const P = N.practices;
     const codes = picks.map(i => P[i][0]);
     $("pkChips").innerHTML = picks.map((i, k) => `<li class="pk-chip"><i style="background:${colourOf(k)}"></i>`
@@ -69,8 +72,10 @@ function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^
       const words = q.toLowerCase().split(/\s+/).filter(Boolean);
       if (!words.length) return [];
       const out = [];
-      for (let i = 0; i < P.length && out.length < 200; i++)
+      for (const i of site) {
+        if (out.length >= 200) break;
         if (!picks.includes(i) && words.every(w => hay[i].includes(w))) out.push(i);
+      }
       // exact code first, then codes and names that start with what was typed
       const q0 = words[0], score = i => P[i][0].toLowerCase() === q0 ? 0 : P[i][0].toLowerCase().startsWith(q0) ? 1
         : P[i][1].toLowerCase().startsWith(q0) ? 2 : 3;
@@ -124,10 +129,12 @@ function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^
     status("Loading…");
     try {
       const N = await get("national.json");
-      const idx = new Map(N.practices.map((p, i) => [p[0], i]));
+      // only the practices the site lets you pick (all of them in data made before "site" was added)
+      const site = N.site || N.practices.map((_, i) => i);
+      const idx = new Map(site.map(i => [N.practices[i][0], i]));
       const { picks, unknown } = picked(N, idx);
       if (!picks.length) throw new Error("none of the practices asked for are in the data: " + unknown.join(", "));
-      picker(N, picks);
+      picker(N, picks, site);
       const codes = picks.map(i => N.practices[i][0]);
       document.querySelectorAll("a[data-keep]").forEach(a => {
         a.href = a.getAttribute("href").split("?")[0] + "?p=" + codes.join(",");
@@ -137,7 +144,7 @@ function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^
       const B = await WEB_TOPIC.build(N, picks, get);
       B.__codes = codes;
       const notes = [];
-      if (unknown.length) notes.push(`Not found: ${unknown.join(", ")}.`);
+      if (unknown.length) notes.push(`Not found among the practices you can pick: ${unknown.join(", ")}.`);
       if (B.__note) notes.push(B.__note);
       status(notes.join(" "));
       runApp(B);

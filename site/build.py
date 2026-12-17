@@ -3,7 +3,7 @@ Build the website: a home page and the three benchmarking pages, with practices 
 Author: Rob Porteous
 reads:  data/<topic>/web/   (the bundle steps with --web, or run_all.py --web)
         <topic>/dashboards/benchmarking/template.html and web.js
-        common/settings.py  (SITE_TITLE, GOATCOUNTER, PRACTICES)
+        common/settings.py  (SITE_TITLE, GOATCOUNTER, PRACTICES, SITE_ICB)
 output: site_out/ (a folder of static files for any web host)
 
     python site/build.py
@@ -11,7 +11,8 @@ output: site_out/ (a folder of static files for any web host)
 
 Description:
 1. Each dashboard page is the same template as the single-file page, but loads its data from
-   site_out/data/<topic>/ for whichever practices are in its address (?p=L81015,Y02578),
+   site_out/data/<topic>/ for whichever practices are in its address (?p=L81015,Y02578), which
+   must be in settings.SITE_ICB (the others are only in the comparisons),
    opening on common/settings.py PRACTICES when there are none (see common/dashboard.py
    render_web_page and common/dashboard_web.js). Each gets links to the other dashboards (with
    the same practices), and a footer with its sources, the licence and a link to the privacy note.
@@ -198,6 +199,12 @@ fetch("data/practices.json?v=" + encodeURIComponent(VERSION)).then(r => r.json()
 """
 
 
+def icb_name() -> str:
+    """The ICB whose practices can be picked (settings.SITE_ICB), e.g. 'BNSSG ICB'."""
+    n = json.loads((web_dir("appointments") / "national.json").read_text(encoding="utf-8"))
+    return settings.ICB_SHORT_NAMES.get(settings.SITE_ICB, n["icbs"].get(settings.SITE_ICB, settings.SITE_ICB)) + " ICB"
+
+
 def home_page(version: str) -> str:
     cards = []
     for page, (topic, _, short, about) in PAGES.items():
@@ -210,12 +217,12 @@ def home_page(version: str) -> str:
   {nav(None)}
   <header class="hero">
     <h1>{e(settings.SITE_TITLE)}</h1>
-    <p>Compare any GP practice in England with the practices around it and with England as a whole,
+    <p>Compare any GP practice in {e(icb_name())} with the practices around it and with England as a whole,
        month by month, from NHS England's published statistics. Pick up to four practices on each dashboard.</p>
   </header>
   <section class="panel find" aria-labelledby="findH">
     <h2 id="findH">Find a practice</h2>
-    <p id="chosen">Search by practice name or ODS code, or open a dashboard below to start with an example.</p>
+    <p id="chosen">Search for a practice in {e(icb_name())} by name or ODS code, or open a dashboard below to start with an example.</p>
     <div class="pk-search">
       <input id="pkInput" type="search" role="combobox" aria-labelledby="findH" aria-autocomplete="list" aria-expanded="false"
              aria-controls="pkList" autocomplete="off" spellcheck="false" placeholder="Practice name or code" disabled>
@@ -253,13 +260,15 @@ def privacy_page() -> str:
 
 
 def practice_list() -> list:
-    """Every practice in any of the three topics, for the home page's search: [code, name, ICB],
-    from the topic with the most recent figures for it (workforce, then appointments, then patients)."""
+    """The practices the site lets you pick (settings.SITE_ICB) in any of the three topics, for the
+    home page's search: [code, name, ICB], from the topic with the most recent figures for it
+    (workforce, then appointments, then patients)."""
     out = {}
     for topic in ["patients", "appointments", "workforce"]:
         n = json.loads((web_dir(topic) / "national.json").read_text(encoding="utf-8"))
         icbs = {k: (v[0] if isinstance(v, list) else v) for k, v in n["icbs"].items()}
-        for p in n["practices"]:
+        for i in n.get("site", range(len(n["practices"]))):
+            p = n["practices"][i]
             out[p[0]] = [p[0], p[1], icbs.get(p[2], "") if p[2] else ""]
     return sorted(out.values())
 

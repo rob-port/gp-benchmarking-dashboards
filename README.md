@@ -55,21 +55,21 @@ The options are the same for `run_all.py` and for each update script:
 | `--la`, `--group-name` | Workforce only: the local comparator (a local authority name or code), and what to call the practices added together. |
 | `--name` | Saves the pages in `dashboards/<name>/` instead of `dashboards/`. |
 | `--force` | Rebuilds even if there's no new data. |
-| `--web` | Also writes the website's data files, for every practice in England, into `data/<topic>/web/` (see `common/web_data.py`). Adds about 3 minutes for appointments. |
+| `--web` | Also writes the website's data files into `data/<topic>/web/` (see `common/web_data.py`): every practice's headline figures, for the England comparison, and the filters' and role detail only for the practices in `SITE_ICB`. |
 
 The defaults are in `common/settings.py`.
 
 ## Website
 
-The website has the same three benchmark pages, but anyone can pick up to four practices anywhere in England on the page. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
+The website has the same three benchmark pages, but anyone can pick up to four practices in BNSSG ICB (`SITE_ICB` in `common/settings.py`) on the page. They're still compared with every practice in England. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
 
 ```bash
-.venv/bin/python run_all.py --web --force    # the data files, for every practice (data/<topic>/web/)
+.venv/bin/python run_all.py --web --force    # the data files (data/<topic>/web/)
 .venv/bin/python site/build.py               # the site, in site_out/
 .venv/bin/python -m http.server --directory site_out 8000
 ```
 
-Each page is the same `template.html` as the single-file page. `common/dashboard_web.js` loads the data files for the picked practices, and the topic's `web.js` turns them into the same bundle the single-file page has. `tests/test_web_data.py` checks that they match, using Node to run `web.js`. The ICB (and, for workforce, the local authority) comparison is with the first practice's area. Practices picked from elsewhere are compared with it too, and the page says so.
+Each page is the same `template.html` as the single-file page. `common/dashboard_web.js` loads the data files for the picked practices, and the topic's `web.js` turns them into the same bundle the single-file page has. `tests/test_web_data.py` checks that they match, using Node to run `web.js`. The ICB (and, for workforce, the local authority) comparison is with the first practice's area. On the workforce page, practices picked from another local authority are compared with the first one's, and the page says so.
 
 `site_out/` also has:
 - a home page, with a practice search and how up to date each dashboard is;
