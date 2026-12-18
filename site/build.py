@@ -312,12 +312,6 @@ def data_page(files: dict) -> str:
   {nav("data.html")}
   <section class="panel lead">
     <h1>Download the data</h1>
-    <p>The figures behind the dashboards, to use in your own analysis. Each download is a zip with a CSV file (one row
-       per practice and month; for QOF, per practice, year and measure) and a README that explains the columns, the
-       rules for leaving figures out, and the sources. They're made from the same files as the dashboards, so they
-       match what the dashboards show.</p>
-    <p>For just the practices you're looking at, use <b>Download CSV</b> on a dashboard: it saves every measure, month by
-       month, for the practices shown and the comparison you've chosen, with its median and quartiles.</p>
   </section>
   <div class="files">{"".join(cards)}</div>
 </div>
