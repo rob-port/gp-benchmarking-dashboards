@@ -33,7 +33,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = SCRIPT_DIR.parent.parent / "data" / "workforce"   # all data lives in <project>/data/<topic>/
 LOOKUPS = DATA_DIR / "lookups"
 
-NUMERATORS = ["GP_EXTGL", "GP", "GP_EXTG", "GP_EXL", "NURSES", "DPC", "ADMIN"]
+NUMERATORS = C.HEADLINE_FTE
 GROUP_OF = {"GP_EXTGL": "GP", "GP": "GP", "GP_EXTG": "GP", "GP_EXL": "GP", "NURSES": "Nurse", "DPC": "DPC", "ADMIN": "Admin"}
 QUALITY_COL = {k: g["source"].replace("_SOURCE", "_QUALITY") for k, g in C.STAFF_GROUPS.items()}
 RANK = {"provided": 0, "partly estimated": 1, "estimated": 2, "missing": 3, "unknown": 3}
@@ -47,8 +47,11 @@ def practice_table(prac: pd.DataFrame, staff: pd.DataFrame, month: str) -> pd.Da
     s = staff[(staff["MONTH"] == month) & (staff["MEASURE"] == "FTE") & staff["ROLE_STEM"].isin(NUMERATORS)]
     fte = s.pivot_table(index="PRAC_CODE", columns="ROLE_STEM", values="VALUE", aggfunc="sum")
     fte = fte.reindex(index=p.index, columns=NUMERATORS).fillna(0.0)   # zero rows weren't saved
-    for stem in NUMERATORS:                                             # ...but no data stays blank
-        fte.loc[p[QUALITY_COL[GROUP_OF[stem]]].eq("missing"), stem] = np.nan
+    for stem in NUMERATORS:                                             # ...but no data stays blank:
+        fte.loc[p[QUALITY_COL[GROUP_OF[stem]]].eq("missing"), stem] = np.nan   # "No data provided"
+        blank = f"BLANK_{stem}_FTE"                                     # and NHS England's own blanks
+        if blank in p:                                                  # (fully estimated groups)
+            fte.loc[p[blank].fillna(False).astype(bool), stem] = np.nan
     fte["CLINICAL"] = fte["GP"] + fte["NURSES"] + fte["DPC"]
     fte.columns = [f"FTE_{c}" for c in fte.columns]
     t = p.join(fte)

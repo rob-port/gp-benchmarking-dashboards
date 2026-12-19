@@ -172,6 +172,12 @@ def tidy_month(wide: pd.DataFrame, month: date, keep_zeros: bool = False) -> tup
         if len(unknown):
             raise SystemExit(f"{month:%b %Y} {c} has wording not in config.SOURCE_LEVELS: {list(unknown)}. "
                              "Add it to SOURCE_LEVELS in workforce/data_processing/config.py.")
+    # Which headline totals NHS England left blank (no figure), so practice_table keeps them blank
+    # rather than 0: the staff table below leaves out blanks and zeros alike
+    for stem in C.HEADLINE_FTE:
+        col = f"TOTAL_{stem}_FTE"
+        if col in wide.columns:
+            prac[f"BLANK_{stem}_FTE"] = pd.to_numeric(wide[col].astype("string").str.strip(), errors="coerce").isna()
     prac.insert(0, "MONTH", month.isoformat())
 
     # 3b. The staff table (role-level columns only)

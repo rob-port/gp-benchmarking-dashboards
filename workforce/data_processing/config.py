@@ -75,6 +75,10 @@ STAFF_GROUPS = {
     "DPC":   {"total": "DPC",     "source": "DPC_SOURCE",   "prefix": "DPC_"},
     "Admin": {"total": "ADMIN",   "source": "ADMIN_SOURCE", "prefix": "ADMIN_"},
 }
+# The totals the dashboard's ratios are made from (TOTAL_<stem>_FTE). NHS England leaves one
+# blank when it has no figure for the practice (a fully estimated staff group), which isn't the
+# same as 0 staff, so step3_load notes which were blank (BLANK_<stem>_FTE) and they stay blank.
+HEADLINE_FTE = ["GP_EXTGL", "GP", "GP_EXTG", "GP_EXL", "NURSES", "DPC", "ADMIN"]
 
 
 # SECTION 4: GP definitions
