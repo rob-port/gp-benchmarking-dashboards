@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<script>
+window.SITE_COUNT = (path, title, event) => {
+  const go = () => window.goatcounter && window.goatcounter.count && window.goatcounter.count({ path, title, event });
+  document.readyState === "complete" ? go() : addEventListener("load", go);
+};
+SITE_COUNT(location.pathname, document.title, false);
+</script>
+<script data-goatcounter="https://gp-benchmarking.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}'
+        async src="https://gc.zgo.at/count.js"></script>
+<title>Patient Feedback Benchmarking</title>
+<style>
+/* ================================================================ SHARED STYLE
+   The same in every benchmarking page: common/dashboard_shared.css, built into each page by
+   common/dashboard.py where the template says SHARED_CSS (each page's own rules come after,
+   so they can change these). Light design in NHS identity colours (light mode only).
+
+   Colours. The practice is always NHS blue; when more practices are shown, the next are dark
+   orange, pink and dark green. These are at least 3:1 against white, the first two stay apart
+   for red-green colour blindness, and none is close to the black median line or the grey of the
+   other practices. Data-quality states have their own colours (always with a symbol and a word),
+   so none of them looks like a practice. */
+:root {
+  --bg: #f0f4f5;       /* page background (NHS grey 5) */
+  --card: #ffffff;     /* panels and cards */
+  --text: #212b32;     /* main text, medians (NHS black) */
+  --text-2: #4c6272;   /* secondary text, labels (NHS dark grey) */
+  --line: #d8dde0;     /* borders, grid lines, chart axes (NHS pale grey) */
+  --soft: #e8edee;     /* table group rows (NHS grey 4) */
+  --grey: #768692;     /* other practices, comparator, middle-half band, "Unknown" (NHS mid grey) */
+  --blue: #005eb8;     /* our practice, header, selected buttons, links (NHS blue) */
+  --second: #b35600;   /* the second practice when both are shown (dark orange, 4.9:1 on white) */
+  --third: #ae2573;    /* a third practice (NHS pink) */
+  --fourth: #006747;   /* a fourth practice (NHS dark green) */
+  --good: #007f3b; --warning: #ffb81c; --serious: #7c2855; --critical: #d5281b;   /* data quality */
+  --font: Frutiger, "Frutiger W01", Arial, Helvetica, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* hidden things stay hidden, whatever their display style */
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.45; margin: 0; }
+b { font-weight: 600; color: var(--text); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+.panel, .toolbar, .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.eyebrow, .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+h1 { font-size: 26px; line-height: 1.15; margin: 2px 0 4px; }
+.sub, .meta { color: var(--text-2); }
+.meta { font-size: 13px; text-align: right; max-width: 70ch; }
+.dates { font-size: 12px; }   /* "Data published ... · Page built ..." in the header */
+.ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.seg button { font: inherit; font-size: 13px; background: var(--card); color: var(--text-2); border: 0; padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+h2 { font-size: 16px; margin: 0; }
+.card { font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.card .val { font-size: 26px; font-weight: 700; }
+.card .cmp { font-size: 12.5px; color: var(--text-2); }
+.card .pos { font-size: 12.5px; font-weight: 600; min-height: 1.4em; }
+.card .spark { height: 40px; margin-top: 4px; }
+.card .hint { font-size: 11px; color: var(--text-2); min-height: 1.3em; }
+/* With several practices shown, each gets a row in the card: colour, name, figure, position */
+.card .val.multi { font-size: 13px; font-weight: 400; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
+.charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 20px; }
+.charts > div { min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.legend i.ln { height: 0; border-top: 2.5px solid; vertical-align: 3px; }
+.legend i.dash { border-top: 2px dashed; }
+summary { cursor: pointer; color: var(--blue); font-size: 13px; }
+.tablewrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+tr.me td { font-weight: 700; color: var(--blue); }
+i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.code, .note { color: var(--text-2); }
+.toolbar { box-shadow: 0 2px 4px rgba(33,43,50,.06); }
+/* The "Download CSV" button, at the end of the toolbar (addDownload in dashboard_shared.js) */
+.ctl.dl { margin-left: auto; }
+.dlbtn { font: inherit; font-size: 13px; color: var(--blue); background: var(--card); border: 1px solid var(--blue);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.dlbtn:hover { background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
+.dlbtn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ================================================================ WEB: the practice picker
+   Only in the website's pages (common/dashboard.py render_web_page); see dashboard_web.js. */
+.picker { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pk-chips { display: contents; list-style: none; }
+.pk-chip { display: inline-flex; align-items: center; gap: 7px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 13px; max-width: 100%; }
+.pk-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-chip i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pk-x { font: inherit; font-size: 16px; line-height: 1; border: 0; background: none; color: var(--text-2); cursor: pointer;
+  padding: 0 4px; border-radius: 50%; }
+.pk-x:hover { color: var(--text); background: var(--line); }
+.pk-search { position: relative; flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.pk-search input { font: inherit; font-size: 13px; width: 100%; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+.pk-search input:focus-visible, .pk-x:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pk-search input:disabled { background: var(--bg); }
+#pkList { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 16px rgba(33,43,50,.15);
+  max-height: 340px; overflow-y: auto; }
+#pkList li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+#pkList li[aria-selected="true"], #pkList li:hover { background: color-mix(in srgb, var(--blue) 12%, var(--card)); }
+.pk-icb { display: block; font-size: 11.5px; color: var(--text-2); }
+.pk-note { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.pk-note:empty { display: none; }
+.pk-note.err { color: var(--critical); font-weight: 600; }
+
+/* ================================================================ WEB: the site's links and footer
+   (site/build.py; also on the site's own pages) */
+.sitenav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; font-size: 13px; }
+.sitenav .home { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+.sitenav a { color: var(--blue); }
+.sitenav a[aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: none; }
+.sitefoot { max-width: 1320px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+  font-size: 12px; color: var(--text-2); }
+.sitefoot p { margin: 4px 0; max-width: 110ch; }
+.sitefoot a { color: var(--blue); }
+
+/* STYLE
+   This page's own rules. The colours and the rules every benchmarking page shares are in
+   common/dashboard_shared.css (built in above). */
+
+/* Page heading: an NHS blue band, as on the other dashboards */
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; justify-content: space-between;
+  background: var(--blue); color: #fff; border-radius: 8px; padding: 18px 20px; }
+header .eyebrow, header .sub, header .meta, header .label, header .meta div { color: rgba(255,255,255,.88); }
+header h1, header b, header a { color: #fff; }
+
+/* Toolbar: practice, compare with, months added together, month, trend range */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 12px 14px; }
+.seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Why a practice has no figures */
+.notes { margin: 0; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warning);
+  border-radius: 8px; font-size: 13px; }
+.notes p { margin: 2px 0; }
+
+/* Panels */
+.panel { padding: 14px 16px 10px; min-width: 0; }
+.ptitle { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: flex-end; margin-bottom: 6px; }
+.ptitle p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+
+/* Measure cards (click one to show it below) */
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.card .lab { font-size: 12px; color: var(--text-2); }
+.mrow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
+.mrow i { flex: none; width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.mrow .mn { color: var(--text-2); white-space: nowrap; }
+.mrow b { font-size: 18px; font-weight: 700; margin-left: auto; }
+.mrow .mp { margin-left: auto; font-size: 11.5px; color: var(--text-2); text-align: right; white-space: nowrap; }
+
+/* Detail panel: two charts, legend, table */
+.chart { width: 100%; height: 380px; }
+details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--text-2); font-weight: 600; }
+.note { font-size: 12px; }
+
+/* What patients said, and how they were asked */
+.saidchart { width: 100%; }
+.modechart { width: 100%; height: 320px; }
+
+/* Narrower screens: stack things */
+@media (max-width: 700px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } }
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .card { padding: 10px 11px 6px; }
+  .card .val { font-size: 22px; }
+  .card .spark { height: 30px; }
+}
+</style>
+
+<!-- ================================================================ PAGE LAYOUT
+     Empty boxes with ids; the script below fills them in. -->
+<div class="wrap">
+<nav class="sitenav" aria-label="Site"><a class="home" href="./">GP practice benchmarking</a><a href="patients.html" data-keep>Patients</a><a href="appointments.html" data-keep>Appointments</a><a href="workforce.html" data-keep>Workforce</a><a href="qof.html" data-keep>QOF</a><a href="telephony.html" data-keep>Telephony</a><a href="feedback.html" data-keep aria-current="page">Patient feedback</a><a href="data.html">Data</a></nav>
+  <header>
+    <div>
+      <div class="eyebrow">Patient feedback benchmarking · Practice <span id="gpCode"></span></div>
+      <h1 id="gpName"></h1>
+      <div class="sub" id="gpIcb"></div>
+    </div>
+    <div class="meta">
+      <div><b id="rangeAll"></b></div>
+      <div><a href="https://www.england.nhs.uk/fft/friends-and-family-test-data/" target="_blank" rel="noopener">NHS England, Friends and Family Test data</a> (GP practices)</div>
+      <div class="dates" id="dates"></div>
+    </div>
+  </header>
+
+  <section class="picker" id="picker" aria-label="Practices">
+    <div class="pk-row">
+      <span class="label">Practices</span>
+      <ul class="pk-chips" id="pkChips"></ul>
+      <div class="pk-search">
+        <input id="pkInput" type="search" role="combobox" aria-label="Add a practice" aria-autocomplete="list"
+               aria-expanded="false" aria-controls="pkList" autocomplete="off" spellcheck="false">
+        <ul id="pkList" role="listbox" aria-label="Matching practices" hidden></ul>
+      </div>
+    </div>
+    <p class="pk-note" id="pkNote" role="status"></p>
+  </section>
+
+
+  <section class="toolbar" aria-label="Choose what to compare">
+    <div class="ctl"><label class="label" for="practiceSel">Practice</label><select id="practiceSel"></select></div>
+    <div class="ctl"><span class="label" id="cmpL">Compare with</span>
+      <div class="seg" role="group" aria-labelledby="cmpL" id="segCmp">
+        <button type="button" data-v="england">England</button><button type="button" data-v="icb">ICB</button>
+      </div>
+    </div>
+    <div class="ctl"><span class="label" id="winL">Months added together</span>
+      <div class="seg" role="group" aria-labelledby="winL" id="segWin">
+        <button type="button" data-v="1">1</button><button type="button" data-v="3">3</button><button type="button" data-v="12">12</button>
+      </div>
+    </div>
+    <div class="ctl"><label class="label" for="monthSel" id="monthL">Month</label><select id="monthSel"></select></div>
+    <div class="ctl"><label class="label" for="fromM">Trend from</label><select id="fromM"></select></div>
+    <div class="ctl"><label class="label" for="toM">to</label><select id="toM"></select></div>
+  </section>
+
+  <section class="notes" id="notes" role="status" hidden></section>
+
+  <section class="cards" id="cards" aria-label="Measures"></section>
+
+  <section class="panel" aria-labelledby="detailH">
+    <div class="ptitle"><div><h2 id="detailH"></h2><p id="detailSub"></p></div></div>
+    <div class="charts">
+      <div><h3 class="label" id="trendH">Over time</h3><div id="trendChart" class="chart"></div></div>
+      <div><h3 class="label" id="rankH"></h3><div id="rankChart" class="chart"></div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <details><summary id="tableSum"></summary><div class="tablewrap" id="table"></div></details>
+  </section>
+
+  <section class="panel" aria-labelledby="saidH">
+    <div class="ptitle"><div><h2 id="saidH">What patients said</h2><p id="saidSub"></p></div></div>
+    <div id="saidChart" class="saidchart"></div>
+    <div class="legend" id="saidLegend"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="modeH">
+    <div class="ptitle"><div><h2 id="modeH">How responses were collected</h2><p id="modeSub"></p></div></div>
+    <div id="modeChart" class="modechart"></div>
+    <div class="legend" id="modeLegend"></div>
+  </section>
+</div>
+
+<footer class="sitefoot"><p>Sources: <a href="https://www.england.nhs.uk/fft/friends-and-family-test-data/" rel="noopener">NHS England, Friends and Family Test data</a>. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener">Open Government Licence v3.0</a>. </p><p>Figures are as NHS England publishes them; this site is not an official NHS publication. <a href="data.html">Download the data</a> · <a href="privacy.html">Privacy</a> · <a href="./">All dashboards</a></p></footer>
+<script src="vendor/plotly-2.35.2.min.js"></script>
+<script type="text/plain" id="app">
+
+/* 1. DATA AND SMALL TOOLS
+   B is the bundle of data from data_processing/step3_make_bundle.py (benchmark_bundle.json):
+   months, practices, month x practice grids of counts (resp, n, vgood, pos, neg, modes, digital,
+   list) and status, the ICB group, the comparison groups' answers and collection methods
+   (pooled), and for the page's own practices their answers and collection methods (detail). */
+const B = window.__BUNDLE__;
+const months = B.months;
+// The practices being looked at (SEL), each drawn in its own colour; ME is the first, NAME
+// what the page calls them.
+let SEL = [B.self], ME = B.self, NAME = B.practice.name;
+const shortName = i => B.practices[i][1].replace(/\s+(medical practice|medical centre|medical center|health centre|surgery|practice)$/i, "");
+
+
+/* ================================================================ 2. MEASURES AND COMPARISON GROUPS
+   Each measure is worked out from the counts added up over the months chosen (the month, or it
+   and the 2 or 11 before): see data_processing/measures.py. */
+const MEAS = {
+  resp:     { label: "Responses", pct: false },
+  rate:     { label: "Responses per 1,000 patients", pct: false, dp: 1 },
+  pos:      { label: "Positive", pct: true, of: "very good or good", high: true },
+  neg:      { label: "Negative", pct: true, of: "poor or very poor" },
+  vgood:    { label: "Very good", pct: true, of: "of responses", high: true },
+  digital:  { label: "By text or online", pct: true, of: "of responses with a collection method" },
+};
+// Show a figure: percentages to 1 decimal place, responses as whole numbers, per 1,000 to 1 place (halves round up)
+const fmt = (meas, v) => v == null ? "–" : MEAS[meas].pct ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%"
+  : MEAS[meas].dp ? (Math.round(v * 10 + 1e-9) / 10).toFixed(1) : nf.format(Math.round(v + 1e-9));
+
+const ALL = B.practices.map((_, i) => i);
+const groupMembers = g => g === "england" ? ALL : B.icb;
+const groupName = (g, long) => g === "england" ? "England" : long ? B.practice.icbName + " ICB" : "ICB";
+const R = B.rules;
+
+// The months added together for month m (none if the data don't go back far enough)
+const windowOf = m => m - state.win + 1 >= 0 ? Array.from({ length: state.win }, (_, j) => m - state.win + 1 + j) : null;
+const periodText = m => state.win === 1 ? fmtMonth(months[m]) : `the ${state.win} months to ${fmtMonth(months[m])}`;
+
+// One practice's figures for month m: the counts added up over the window
+function counts(i, W) {
+  const c = { resp: 0, sent: 0, n: 0, vgood: 0, pos: 0, neg: 0, modes: 0, digital: 0, list: null };
+  for (const k of W) {
+    const r = B.resp[k][i];
+    if (r != null) { c.resp += r; c.sent++; }
+    if (B.n[k][i] != null) { c.n += B.n[k][i]; c.vgood += B.vgood[k][i]; c.pos += B.pos[k][i]; c.neg += B.neg[k][i]; }
+    if (B.modes[k][i] != null) { c.modes += B.modes[k][i]; c.digital += B.digital[k][i]; }
+    if (B.list[k][i] != null) c.list = B.list[k][i];   // the newest list size in the window
+  }
+  return c;
+}
+function measureOf(meas, c) {
+  if (!c.sent) return null;
+  switch (meas) {
+    case "resp": return c.resp;
+    case "rate": return c.list >= R.minList ? c.resp / c.sent / c.list * 1000 : null;
+    case "digital": return c.modes >= R.minResponses ? c.digital / c.modes : null;
+    default: return c.n >= R.minResponses ? c[meas] / c.n : null;
+  }
+}
+// Every practice's figure for a measure and month, for the current window (kept, as the charts ask again)
+const cache = new Map();
+function rowOf(meas, m) {
+  const key = `${meas}|${state.win}|${m}`;
+  if (!cache.has(key)) {
+    const W = windowOf(m);
+    cache.set(key, W ? ALL.map(i => measureOf(meas, counts(i, W))) : ALL.map(() => null));
+  }
+  return cache.get(key);
+}
+
+// A group's figures for one month and measure. The practices shown are left out of the median and ranking.
+function groupStats(m, meas, g) {
+  const row = rowOf(meas, m);
+  const vals = groupMembers(g).filter(i => !SEL.includes(i)).map(i => row[i]).filter(v => v != null).sort((a, b) => a - b);
+  const n = vals.length;
+  const who = SEL.map(i => {
+    const v = row[i] ?? null;
+    return { i, v, higherThan: v == null || !n ? null : vals.filter(x => x < v).length / n,
+                   lowerThan: v == null || !n ? null : vals.filter(x => x > v).length / n };
+  });
+  return { n, vals, who, me: who[0].v, med: quantile(vals, .5), p25: quantile(vals, .25), p75: quantile(vals, .75),
+    higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+}
+
+/* ================================================================ 3. PAGE STATE AND CONTROLS */
+const MEASURES = Object.keys(MEAS);
+const sentIn = (k, i) => B.resp[k][i] != null;
+const lastWithData = (() => {
+  for (let m = months.length - 1; m >= 0; m--) if (B.choices.some(i => sentIn(m, i))) return m;
+  return months.length - 1;
+})();
+const state = { cmp: B.icb.length > 1 ? "icb" : "england", measure: "pos", win: 12, month: lastWithData,
+                from: 0, to: lastWithData };
+const trendMonths = () => Array.from({ length: state.to - state.from + 1 }, (_, j) => state.from + j);
+// The trend starts at the first month with a full window
+const fitTrend = () => { const first = Math.min(state.win - 1, state.to); if (state.from < first) state.from = first; };
+
+function setup() {
+  $("gpIcb").textContent = B.practice.icbName + " ICB";
+  B.choices.forEach(i => $("practiceSel").add(new Option(B.practices[i][1], i)));
+  if (B.choices.length > 1)
+    $("practiceSel").add(new Option(B.choices.length === 2 ? "Both practices" : `All ${B.choices.length} practices`, "all"));
+  $("practiceSel").value = ME;
+  $("practiceSel").onchange = e => {
+    SEL = e.target.value === "all" ? B.choices.slice() : [+e.target.value];
+    ME = SEL[0];
+    NAME = SEL.length > 1 ? andList(SEL.map(shortName)) : B.practices[ME][1];
+    render();
+  };
+  $("rangeAll").textContent = fmtMonth(months[0]) + " to " + fmtMonth(months[months.length - 1]);
+  $("dates").textContent = datesText(B.dates);
+
+  months.forEach((m, i) => ["monthSel", "fromM", "toM"].forEach(id => $(id).add(new Option(fmtMonth(m), i))));
+  const sync = () => { $("monthSel").value = state.month; $("fromM").value = state.from; $("toM").value = state.to; };
+  fitTrend(); sync();
+  $("monthSel").onchange = e => { state.month = +e.target.value; render(); };
+  $("fromM").onchange = e => { state.from = +e.target.value; if (state.from > state.to) state.to = state.from; sync(); render(); };
+  $("toM").onchange = e => { state.to = +e.target.value; if (state.to < state.from) state.from = state.to; sync(); render(); };
+
+  $("segCmp").querySelectorAll("button").forEach(b => b.onclick = () => { state.cmp = b.dataset.v; render(); });
+  $("segWin").querySelectorAll("button").forEach(b => b.onclick = () => { state.win = +b.dataset.v; fitTrend(); sync(); render(); });
+
+  $("cards").innerHTML = MEASURES.map(k => `<button type="button" class="card" data-m="${k}">
+      <span class="lab">${esc(MEAS[k].label)}</span><span class="val" id="v_${k}"></span>
+      <span class="cmp" id="c_${k}"></span><span class="pos" id="p_${k}"></span>
+      <span class="spark" id="s_${k}"></span><span class="hint" id="h_${k}"></span></button>`).join("");
+  $("cards").querySelectorAll(".card").forEach(c => c.onclick = () => { state.measure = c.dataset.m; render(); });
+}
+
+function heading() {
+  $("gpCode").textContent = SEL.map(i => B.practices[i][0]).join(" · ");
+  $("gpName").textContent = NAME;
+  document.title = NAME + " Patient Feedback Benchmarking";
+  $("monthL").textContent = state.win === 1 ? "Month" : "Up to";
+  ["segCmp", "segWin"].forEach(id => $(id).querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.v === String({ segCmp: state.cmp, segWin: state.win }[id]))));
+}
+
+/* 4. WHY A PRACTICE HAS NO FIGURES (or fewer months than chosen): from each month's status in
+   NHS England's files: s figures, * under 5 responses (only the number is published), n no data
+   sent, - not in that month's file */
+function whyNone(i, m, W) {
+  const name = esc(B.practices[i][1]), st = W.map(k => B.status[k][i]);
+  const gone = W.filter((k, j) => st[j] === "n" || st[j] === "-"), few = W.filter((k, j) => st[j] === "*");
+  const list = ks => andList(ks.map(k => fmtMonth(months[k])));
+  if (gone.length === W.length) return `${name} sent no Friends and Family Test figures for ${periodText(m)}.`;
+  const out = [];
+  if (gone.length) out.push(`${name} sent no figures for ${list(gone)}` + (state.win > 1 ? "; the figures use its other months." : "."));
+  if (few.length) out.push(`${name} had fewer than 5 responses in ${list(few)}, so NHS England published only the number of responses.`);
+  const c = counts(i, W);
+  if (c.n < R.minResponses) out.push(`${name} had fewer than ${R.minResponses} answered responses in ${periodText(m)}, `
+    + "so its percentages aren't shown" + (state.win < 12 ? ": try adding more months together." : "."));
+  else if (c.modes < R.minResponses) out.push(`${name}'s collection methods don't add up to its responses in ${periodText(m)}, `
+    + "so “by text or online” isn't shown.");
+  return out.join(" ");
+}
+function notes() {
+  const W = windowOf(state.month);
+  const lines = W ? SEL.map(i => whyNone(i, state.month, W)).filter(Boolean)
+    : [`The figures start in ${fmtMonth(months[0])}, so there aren't ${state.win} months to ${fmtMonth(months[state.month])}.`];
+  $("notes").hidden = !lines.length;
+  $("notes").innerHTML = lines.map(l => `<p>${l}</p>`).join("");
+}
+
+/* 5. MEASURE CARDS */
+function cards() {
+  MEASURES.forEach(k => {
+    const st = groupStats(state.month, k, state.cmp), v = $("v_" + k);
+    if (SEL.length > 1) {
+      v.className = "val multi";
+      v.innerHTML = st.who.map((w, j) => `<span class="mrow"><i style="background:${colourOf(j)}"></i>`
+        + `<span class="mn">${esc(shortName(w.i))}</span><b>${fmt(k, w.v)}</b><span class="mp">${esc(position(w))}</span></span>`).join("");
+      $("p_" + k).textContent = "";
+    } else {
+      v.className = "val";
+      v.textContent = fmt(k, st.me);
+      $("p_" + k).textContent = position(st);
+    }
+    $("c_" + k).innerHTML = st.med == null ? "No comparison" : `${groupName(state.cmp)} median <b>${fmt(k, st.med)}</b>`;
+    $("h_" + k).textContent = MEAS[k].of || (k === "rate" ? "a month" : state.win === 1 ? "in the month" : `in the ${state.win} months`);
+    document.querySelector(`.card[data-m="${k}"]`).setAttribute("aria-pressed", k === state.measure);
+    const T = trendMonths();
+    drawSparkline("s_" + k, T.map(i => months[i]), T.map(m => groupStats(m, k, state.cmp)));
+  });
+}
+
+/* 6. DETAIL PANEL (the chosen measure) */
+function detail() {
+  const meas = state.measure, g = state.cmp, m = state.month;
+  const st = groupStats(m, meas, g);
+  $("detailH").textContent = MEAS[meas].label + (MEAS[meas].of ? ` (${MEAS[meas].of})` : meas === "rate" ? " (a month)" : "");
+  $("detailSub").textContent = `vs ${groupName(g, true)} · ${nf.format(st.n)} practices with figures in ${periodText(m)}`;
+  $("trendH").textContent = state.win === 1 ? "Over time" : `Over time (each point: the ${state.win} months to that month)`;
+  $("rankH").textContent = capital(periodText(m));
+  trendChart(meas, g);
+  rankChart(meas, g, st);
+  table(meas, g);
+}
+
+function trendChart(meas, g) {
+  const T = trendMonths(), x = T.map(i => months[i]), S = T.map(m => groupStats(m, meas, g));
+  const pct = MEAS[meas].pct, hv = pct ? "%{y:.1%}" : MEAS[meas].dp ? "%{y:,.1f}" : "%{y:,.0f}", band = rgba(css("--grey"), 0.35);
+  const traces = [
+    { x, y: S.map(s => s.p75), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+    { x, y: S.map(s => s.p25), type: "scatter", mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: band,
+      customdata: S.map(s => [s.p25, s.p75]),
+      hovertemplate: `Middle 50%: ${pct ? "%{customdata[0]:.1%}–%{customdata[1]:.1%}" : "%{customdata[0]:,.1f}–%{customdata[1]:,.1f}"}<extra></extra>` },
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines+markers", line: { color: css("--text"), width: 2, dash: "dash" },
+      marker: { size: 4, color: css("--text") }, hovertemplate: `Median: ${hv}<extra></extra>` },
+  ];
+  SEL.forEach((i, j) => traces.push({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines+markers",
+    line: { color: colourOf(j), width: 2.5 }, marker: { size: 6, color: colourOf(j) },
+    hovertemplate: `${esc(SEL.length > 1 ? shortName(i) : NAME)}: ${hv}<extra></extra>` }));
+  const shapes = state.month >= state.from && state.month <= state.to ? [{ type: "line", xref: "x", yref: "paper",
+    x0: months[state.month], x1: months[state.month], y0: 0, y1: 1, line: { color: css("--line"), width: 1 } }] : [];
+  const w = $("trendChart").clientWidth;
+  Plotly.react("trendChart", traces, layout({
+    xaxis: dateAxis({ dtick: w < 420 ? "M6" : w < 620 ? "M4" : "M2" }),
+    // high: near 100% for most practices, so the axis fits the figures rather than starting at 0
+    yaxis: valueAxis({ tickformat: pct ? ".0%" : ",", rangemode: MEAS[meas].high ? "normal" : "tozero" }),
+    hovermode: "x unified", showlegend: false, shapes,
+  }), PLOT_OPTIONS);
+  $("legend").innerHTML = SEL.map((i, j) => `<span><i class="ln" style="border-color:${colourOf(j)}"></i>${esc(B.practices[i][1])}</span>`).join("")
+    + `<span><i class="ln dash" style="border-color:${css("--text")}"></i>${esc(groupName(g))} median</span>`
+    + `<span><i style="background:${band}"></i>Middle 50%</span>`
+    + `<span><i style="background:${css("--grey")};border-radius:50%;width:8px;height:8px"></i>Other practices</span>`;
+}
+
+function rankChart(meas, g, st) {
+  const row = rowOf(meas, state.month), hv = v => fmt(meas, v);
+  drawRankChart("rankChart", { row, st, hv, others: groupMembers(g).filter(i => !SEL.includes(i) && row[i] != null),
+    label: i => `${esc(B.practices[i][1])}: ${hv(row[i])}`, name: w => SEL.length > 1 ? shortName(w.i) : NAME,
+    tickformat: MEAS[meas].pct ? ".0%" : ",", notNegative: true });
+}
+
+function table(meas, g) {
+  const m = state.month, row = rowOf(meas, m), england = g === "england";
+  $("tableSum").textContent = england ? "Table: top and bottom 25" : "Table";
+  let list = (england ? ALL : [...groupMembers(g), ...SEL]).filter((i, k, a) => a.indexOf(i) === k && row[i] != null)
+    .sort((a, b) => row[b] - row[a]);
+  const rank = new Map(list.map((i, k) => [i, k + 1]));
+  if (england) { const keep = new Set([...list.slice(0, 25), ...list.slice(-25), ...SEL]); list = list.filter(i => keep.has(i)); }
+  let prev = 0;
+  const body = list.map(i => {
+    const r = rank.get(i), gap = england && prev && r - prev > 1 ? `<tr><td colspan="3">…</td></tr>` : "";
+    const j = SEL.indexOf(i), dot = j >= 0 && SEL.length > 1 ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+    prev = r;
+    return `${gap}<tr class="${j >= 0 ? "me" : ""}"><td>${r}</td><td>${dot}${esc(B.practices[i][1])} <span class="code">${B.practices[i][0]}</span></td>`
+      + `<td>${fmt(meas, row[i])}</td></tr>`;
+  }).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Rank</th><th>Practice</th><th>${esc(MEAS[meas].label)}</th></tr></thead>`
+    + `<tbody>${body}</tbody></table><p class="note">${nf.format(rank.size)} practices, ${esc(periodText(m))}</p>`;
+}
+
+/* 7. WHAT PATIENTS SAID AND HOW THEY WERE ASKED: the answers (and collection methods) added up
+   over the months chosen, for the practices shown and every practice in the comparison group.
+   Each month's list is [the answers ..., the collection methods ...]. */
+const NA = B.labels.answers.length;
+const ANSWER_COLOURS = ["#006747", "#78be20", "#aeb7bd", "#ed8b00", "#d5281b", "#d8dde0"];
+const ANSWER_NAMES = ["Very good", "Good", "Neither good nor poor", "Poor", "Very poor", "Don't know"];
+const MODE_NAMES = ["Handwritten", "Phone call", "Tablet or kiosk", "Text message", "App or online", "Other"];
+function addUp(lists, W, from, len) {
+  const out = new Array(len).fill(0);
+  let any = false;
+  for (const k of W) { const l = lists[k]; if (l) { any = true; for (let j = 0; j < len; j++) out[j] += l[from + j]; } }
+  return any && out.some(v => v > 0) ? out : null;
+}
+const shares = a => { const t = a.reduce((x, y) => x + y, 0); return a.map(v => v / t); };
+
+function rowsShown(W, part) {   // [{name, colour, counts}] for the practices shown, then the comparison group
+  const own = SEL.map((i, j) => ({ name: SEL.length > 1 ? shortName(i) : B.practices[i][1], colour: colourOf(j),
+    counts: B.detail[i] ? addUp(part === "answers" ? B.detail[i].answers : B.detail[i].modes, W, 0, part === "answers" ? NA : B.labels.modes.length) : null }));
+  const pooled = B.pooled[state.cmp === "england" ? "england" : "icb"];
+  const group = { name: groupName(state.cmp) + " (all responses)", colour: css("--grey"),
+    counts: addUp(pooled, W, part === "answers" ? 0 : NA, part === "answers" ? NA : B.labels.modes.length) };
+  return [...own, group];
+}
+
+function said() {
+  const W = windowOf(state.month);
+  $("saidSub").textContent = W ? `Answers to “Overall, how was your experience of our service?”, ${periodText(state.month)}` : "";
+  const rows = W ? rowsShown(W, "answers").filter(r => r.counts) : [];
+  const y = rows.map(r => r.name + (r.counts ? ` (${nf.format(r.counts.reduce((a, b) => a + b, 0))})` : ""));
+  const traces = ANSWER_NAMES.map((a, j) => ({ type: "bar", orientation: "h", name: a, y,
+    x: rows.map(r => shares(r.counts)[j]), marker: { color: ANSWER_COLOURS[j] },
+    text: rows.map(r => { const v = shares(r.counts)[j]; return v >= 0.04 ? Math.round(v * 100) + "%" : ""; }),
+    textposition: "inside", insidetextanchor: "middle", textfont: { color: j < 2 || j === 4 ? "#fff" : css("--text"), size: 11 },
+    hovertemplate: `%{y}: ${a} %{x:.1%}<extra></extra>` }));
+  $("saidChart").style.height = (70 + 46 * Math.max(rows.length, 1)) + "px";
+  Plotly.react("saidChart", rows.length ? traces : [], layout({ barmode: "stack", showlegend: false, bargap: 0.3,
+    margin: { l: 10, r: 10, t: 4, b: 30 },
+    xaxis: { tickformat: ".0%", range: [0, 1], fixedrange: true, gridcolor: css("--line") },
+    yaxis: { autorange: "reversed", fixedrange: true, automargin: true } }), PLOT_OPTIONS);
+  $("saidLegend").innerHTML = rows.length ? ANSWER_NAMES.map((a, j) => `<span><i style="background:${ANSWER_COLOURS[j]}"></i>${a}</span>`).join("")
+    + `<span>Number of responses in brackets</span>` : `<span>No answers for ${esc(W ? periodText(state.month) : fmtMonth(months[state.month]))}.</span>`;
+}
+
+function collected() {
+  const W = windowOf(state.month);
+  $("modeSub").textContent = W ? `Share of responses collected each way, ${periodText(state.month)}. `
+    + "Months whose collection methods don't add up to the responses are left out." : "";
+  const rows = W ? rowsShown(W, "modes").filter(r => r.counts) : [];
+  const x = MODE_NAMES;
+  const traces = [...rows.slice(-1), ...rows.slice(0, -1)].map(r => ({ type: "bar", name: r.name, x, y: shares(r.counts),
+    marker: { color: r.colour }, hovertemplate: `${esc(r.name)}: %{y:.1%}<extra></extra>` }));
+  Plotly.react("modeChart", traces, layout({ barmode: "group", bargap: 0.25, showlegend: false, hovermode: "x unified",
+    xaxis: { fixedrange: true, linecolor: css("--line") }, yaxis: valueAxis({ tickformat: ".0%", rangemode: "tozero" }) }), PLOT_OPTIONS);
+  $("modeLegend").innerHTML = traces.map(t => `<span><i style="background:${t.marker.color}"></i>${esc(t.name)}</span>`).join("")
+    || `<span>No collection methods for ${esc(W ? periodText(state.month) : fmtMonth(months[state.month]))}.</span>`;
+}
+
+/* 8. DRAW EVERYTHING: every button and drop-down calls render() */
+function render() { heading(); notes(); cards(); detail(); said(); collected(); }
+
+const downloadOptions = () => ({
+  topic: "patient_feedback", period: state.win === 1 ? "Month" : `${state.win} months to`, codes: SEL.map(i => B.practices[i][0]),
+  cmp: groupName(state.cmp), names: SEL.map(i => `${B.practices[i][1]} (${B.practices[i][0]})`), compared: groupName(state.cmp, true),
+  periods: months.map((m, k) => ({ label: m.slice(0, 7), k })).filter(p => windowOf(p.k)),
+  measures: MEASURES.map(k => ({ label: MEAS[k].label, pct: MEAS[k].pct, stats: m => groupStats(m, k, state.cmp) })),
+});
+setup();
+addDownload(downloadOptions);
+render();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+</script>
+
+<script>
+/* ================================================================ SHARED: helpers and charts
+   The same in every benchmarking page: common/dashboard_shared.js, built into each page by
+   common/dashboard.py where the template says SHARED_JS. Change it here, not in the pages. */
+
+// Small tools
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();   // a colour from the STYLE section
+const nf = new Intl.NumberFormat("en-GB");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtMonth = m => new Date(m + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const fmtDay = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const capital = s => s.replace(/^./, c => c.toUpperCase());
+const andList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+// Rounding as Excel's ROUND: exact halves go away from zero (12.25 -> 12.3, -145.5 -> -146). The
+// tiny 1e-9 stops computer arithmetic tipping a half the wrong way.
+const roundAway = (x, places) => { const f = 10 ** places; return Math.sign(x) * Math.round(Math.abs(x) * f + 1e-9) / f || 0; };
+function rgba(hex, alpha) {                        // "#6b6c67" + 0.35 -> see-through grey, for bands
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// Colours: each practice shown gets the next of these (see --blue ... in the STYLE section)
+const COLOURS = ["--blue", "--second", "--third", "--fourth"];
+const colourOf = k => css(COLOURS[k % COLOURS.length]);   // the k-th practice shown
+
+// "Data published 26 Nov 2026 · Page built 4 Dec 2026", for the page header (dates from the bundle)
+function datesText(dates) {
+  if (!dates) return "";
+  return [dates.published && `Data published ${fmtDay(dates.published)}`, dates.built && `Page built ${fmtDay(dates.built)}`]
+    .filter(Boolean).join(" · ");
+}
+
+// Shared chart settings, so every chart looks the same
+function layout(extra) {
+  return Object.assign({
+    margin: { l: 56, r: 12, t: 8, b: 40 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: css("--font"), color: css("--text-2"), size: 12 },
+    hoverlabel: { bgcolor: css("--card"), bordercolor: css("--line"), font: { family: css("--font"), color: css("--text"), size: 12 } },
+  }, extra);
+}
+const dateAxis = (o = {}) => Object.assign({ type: "date", tickformat: "%b %y", showgrid: false, linecolor: css("--line"),
+  ticks: "outside", tickcolor: css("--line"), ticklen: 4, fixedrange: true }, o);
+const valueAxis = (o = {}) => Object.assign({ gridcolor: css("--line"), zeroline: false, linecolor: "rgba(0,0,0,0)",
+  fixedrange: true, automargin: true }, o);
+const PLOT_OPTIONS = { displayModeBar: false, responsive: true };
+
+// Value at a position in a sorted list (0.5 = median, 0.25 / 0.75 = edges of the middle half),
+// the same as pandas' default (linear interpolation)
+function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+// "Higher than 82%", or "Lower than ..." when below the middle (st: higherThan, lowerThan)
+function position(st) {
+  if (st.higherThan == null) return "";
+  const up = st.higherThan >= st.lowerThan, share = up ? st.higherThan : st.lowerThan;
+  return (up ? "Higher" : "Lower") + (share === 1 ? " than all" : ` than ${Math.round(share * 100)}%`);
+}
+
+// SPARKLINE: the small chart at the bottom of a card. One coloured line per practice shown,
+// dotted line = the group median. S: one group-stats object per month (med, who[j].v). No axes, no hover.
+function drawSparkline(id, x, S) {
+  const lines = S.length ? S[0].who.length : 0;
+  Plotly.react(id, [
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines", line: { color: css("--text"), width: 1.2, dash: "dot" }, hoverinfo: "skip" },
+    ...Array.from({ length: lines }, (_, j) => ({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines",
+      line: { color: colourOf(j), width: 1.8 }, hoverinfo: "skip" })),
+  ], { margin: { l: 0, r: 0, t: 2, b: 2 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", showlegend: false,
+       xaxis: { visible: false, fixedrange: true }, yaxis: { visible: false, fixedrange: true } },
+  { displayModeBar: false, responsive: true, staticPlot: true });
+}
+
+/* RANK CHART: one dot per practice in the group, with each practice shown as a big dot in its colour.
+   o: row (every practice's figure), others (the group's other practices with a figure),
+      st (group stats: vals, p25, med, p75, who[j].v), label(i) (hover text for practice i),
+      hv(v) (a figure as text), name(w) (a shown practice's name), tickformat,
+      dot (optional: { size, opacity, outline } for the other practices' dots when there are few),
+      notNegative (optional: the measure can't be below zero). */
+function drawRankChart(id, o) {
+  const { row, others, st, label, hv, name } = o;
+  const mine = st.who.filter(w => w.v != null), mineVals = mine.map(w => w.v);
+  if (!others.length && !mine.length) { Plotly.purge(id); return; }
+  // spread the dots up and down a little (always the same way) so they don't sit on top of each other
+  const jitter = i => { const t = Math.sin(i * 12.9898) * 43758.5453; return (t - Math.floor(t)) * 2 - 1; };
+  // x-axis range: the usual "extreme value" fences (quartiles -/+ 3 x the interquartile range),
+  // cut back to the real data and always including the practices shown. Practices beyond the range
+  // (usually recording problems) are shown as one arrow at each edge, with their real values in its hover label.
+  const lo0 = st.vals.length ? st.vals[0] : Math.min(...mineVals), hi0 = st.vals.length ? st.vals[st.vals.length - 1] : Math.max(...mineVals);
+  const iqr = st.p25 != null ? st.p75 - st.p25 : 0;
+  let lo = st.p25 != null ? Math.max(lo0, st.p25 - 3 * iqr) : lo0, hi = st.p75 != null ? Math.min(hi0, st.p75 + 3 * iqr) : hi0;
+  if (mine.length) { lo = Math.min(lo, ...mineVals); hi = Math.max(hi, ...mineVals); }
+  if (o.notNegative) lo = Math.max(0, lo);
+  // a little space either side; for measures that can't be negative, never below zero
+  const neverNegative = lo0 >= 0 && mineVals.every(v => v >= 0);
+  const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.1 || 1, x1 = hi + pad;
+  // (if every value is the same, e.g. a change measured over no time, centre the axis on it)
+  const x0 = hi === lo || !neverNegative || lo - pad >= 0 ? lo - pad : lo > 0 ? 0 : -pad * 0.4;
+  const inside = others.filter(i => row[i] >= lo && row[i] <= hi);
+  const below = others.filter(i => row[i] < lo), above = others.filter(i => row[i] > hi);
+  const big = inside.length > 500;   // England: smaller, fainter dots
+  const dot = o.dot || { size: 7, opacity: 0.75, outline: 0 };
+  const traces = [{
+    // plain SVG, not WebGL ("scattergl"), which many NHS remote desktops can't draw
+    type: "scatter", mode: "markers", x: inside.map(i => row[i]), y: inside.map(jitter),
+    marker: { color: css("--grey"), size: big ? 4 : dot.size, opacity: big ? 0.45 : dot.opacity,
+              line: { color: css("--card"), width: big ? 0 : dot.outline } },
+    customdata: inside.map(label), hovertemplate: "%{customdata}<extra></extra>",
+  }];
+  const edge = (x1 - x0) * 0.015;
+  [[below, x0 + edge, "triangle-left"], [above, x1 - edge, "triangle-right"]].forEach(([list, x, symbol]) => {
+    if (!list.length) return;
+    const vals = list.map(i => row[i]).sort((a, b) => a - b);
+    const text = list.length <= 8 ? list.sort((a, b) => row[a] - row[b]).map(label).join("<br>")
+      : `${list.length} off scale: ${hv(vals[0])} to ${hv(vals[vals.length - 1])}`;
+    traces.push({ type: "scatter", mode: "markers", x: [x], y: [0], marker: { color: css("--text-2"), size: 12, symbol },
+      customdata: [text], hovertemplate: "%{customdata}<extra></extra>" });
+  });
+  const shapes = [];
+  if (st.p25 != null) shapes.push({ type: "rect", xref: "x", yref: "paper", x0: st.p25, x1: st.p75, y0: 0, y1: 1,
+    fillcolor: rgba(css("--grey"), 0.25), line: { width: 0 }, layer: "below" });
+  if (st.med != null) shapes.push({ type: "line", xref: "x", yref: "paper", x0: st.med, x1: st.med, y0: 0, y1: 1,
+    line: { color: css("--text"), width: 1.5, dash: "dash" } });
+  // the practices shown: a big dot each in its colour (named in the legend and the hover label)
+  st.who.forEach((w, j) => {
+    if (w.v == null) return;
+    traces.push({ type: "scatter", mode: "markers", x: [w.v], y: [0], marker: { color: colourOf(j), size: 15, line: { color: css("--card"), width: 2 } },
+      customdata: [`${esc(name(w))}: ${hv(w.v)}`], hovertemplate: "%{customdata}<extra></extra>" });
+  });
+  const notes = [], off = n => `${n} off scale`;
+  if (below.length) notes.push({ xref: "paper", yref: "paper", x: 0, y: -0.13, yanchor: "top", xanchor: "left", showarrow: false,
+    text: "◀ " + off(below.length), font: { size: 11, color: css("--text-2") } });
+  if (above.length) notes.push({ xref: "paper", yref: "paper", x: 1, y: -0.13, yanchor: "top", xanchor: "right", showarrow: false,
+    text: off(above.length) + " ▶", font: { size: 11, color: css("--text-2") } });
+  Plotly.react(id, traces, layout({
+    margin: { l: 12, r: 12, t: 8, b: below.length || above.length ? 66 : 40 },
+    xaxis: valueAxis({ tickformat: o.tickformat, range: [x0, x1] }),
+    yaxis: { visible: false, range: [-1.5, 1.6], fixedrange: true },
+    shapes, annotations: notes, showlegend: false, hovermode: "closest",
+  }), PLOT_OPTIONS);
+}
+
+/* DOWNLOAD: the figures behind the page, as a CSV file (the "Download data" button in the toolbar).
+   One row per measure and month (or year): each practice shown, then the comparison group's
+   median, quartiles and how many practices it has, as the page works them out for the current
+   choices (comparison group, filters, practices). Figures are unrounded; percentages are 0-100.
+   o: topic (for the file name), period ("Month" or "Year"), periods [{ label, k }],
+      measures [{ label, pct, stats(k) }] (stats(k): the page's own group figures for period k),
+      names (a column heading per practice shown), compared (e.g. "BNSSG ICB, women aged 25–44"),
+      codes (the practices' codes) and cmp (the comparison's short name), for the file name. */
+function figuresCSV(o) {
+  const num = (v, pct) => v == null || !isFinite(v) ? "" : String(+(pct ? v * 100 : v).toPrecision(10));
+  const rows = [["Measure", o.period, ...o.names, "Compared with", "Comparison median", "Comparison lower quartile",
+                 "Comparison upper quartile", "Practices in comparison"]];
+  o.measures.forEach(M => o.periods.forEach(p => {
+    const st = M.stats(p.k);
+    rows.push([M.label + (M.pct ? " (%)" : ""), p.label, ...st.who.map(w => num(w.v, M.pct)), o.compared,
+               num(st.med, M.pct), num(st.p25, M.pct), num(st.p75, M.pct), st.n]);
+  }));
+  return rows;
+}
+const csvCell = v => /[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+const csvText = rows => rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+const fileWord = s => String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// The button, at the end of the toolbar. make() gives figuresCSV's options for the current choices.
+function addDownload(make) {
+  const bar = document.querySelector(".toolbar");
+  if (!bar) return;
+  const box = document.createElement("div");
+  box.className = "ctl dl";
+  box.innerHTML = `<span class="label" id="dlL">Data</span><button type="button" class="dlbtn" id="dlBtn" aria-describedby="dlL"
+    title="Every measure over the whole period, for the practices shown and the comparison chosen">Download CSV</button>`;
+  box.querySelector("button").onclick = () => {
+    const o = make();
+    // the byte-order mark tells Excel the file is UTF-8 (practice names, the "–" in age groups)
+    saveFile(`${fileWord(o.topic)}_${o.codes.map(fileWord).join("_")}_vs_${fileWord(o.cmp)}.csv`,
+             "﻿" + csvText(figuresCSV(o)), "text/csv;charset=utf-8");
+  };
+  bar.appendChild(box);
+}
+
+const WEB = {"data": "data/feedback/", "defaults": ["L81015", "Y02578"], "max": 4, "version": "202612191842"};
+/* ================================================================ WEB: the patient feedback page's data
+   For the website only (see common/dashboard_web.js): makes the web data files
+   (feedback/data_processing/step3_make_bundle.py --web) into the same bundle the single-file
+   page has (benchmark_bundle.json), for the practices picked.
+   The ICB comparison is with the first practice's ICB, as on the single-file page. The picked
+   practices' detail (their answers and collection methods) comes from their ICB's file. */
+const WEB_TOPIC = {
+  icbName: (N, i) => N.practices[i][2] ? (N.icbs[N.practices[i][2]] || N.practices[i][2]) + " ICB" : "No ICB",
+
+  async build(N, picks, get) {
+    const P = N.practices, home = picks[0], icb = P[home][2];
+    const members = P.map((p, i) => p[2] === icb ? i : -1).filter(i => i >= 0);
+    const icbs = [...new Set(picks.map(i => P[i][2]).filter(Boolean))];
+    const files = await Promise.all(icbs.map(k => get(`icb/${fileKey(k)}.json`).catch(() => ({ detail: {} }))));
+    const detail = {};
+    for (const f of files) for (const i of picks) if (f.detail[i]) detail[i] = f.detail[i];
+    const elsewhere = picks.filter(i => P[i][2] !== icb).map(i => P[i][1]);
+    return {
+      practice: { code: P[home][0], name: P[home][1], icbName: N.icbs[icb] || "" },
+      months: N.months,
+      practices: P.map(p => [p[0], p[1]]),
+      self: home, choices: picks, icb: members,
+      resp: N.resp, n: N.n, vgood: N.vgood, pos: N.pos, neg: N.neg, modes: N.modes, digital: N.digital, list: N.list,
+      status: N.status,
+      pooled: { england: N.pooled.england, icb: N.pooled.icbs[icb] || N.months.map(() => null) },
+      detail, labels: N.labels, rules: N.rules, dates: N.dates,
+      __note: elsewhere.length ? `The ICB comparison is with ${N.icbs[icb]} ICB (the first practice's), `
+        + `including for ${andList(elsewhere)}.` : "",
+    };
+  },
+
+  // The Practice drop-down: one practice (its number) or "all"; in the address, its code or "all"
+  views: {
+    select: "practiceSel",
+    toView: (value, B) => value === "all" ? "all" : B.practices[+value][0],
+    toValue: (view, B) => view === "all" ? "all" : B.practices.findIndex(p => p[0] === view),
+  },
+};
+
+/* ================================================================ WEB: loading the data and picking practices
+   Only in the website's pages (common/dashboard.py render_web_page), not the single-file ones.
+   The page's own script (id="app") is the same as in the single-file page: it expects one
+   bundle, B. This loads the website's data files for the practices in the address
+   (?p=L81015,Y02578), has the topic's web.js make them into a bundle of the same shape, then
+   runs the page's script. Picking practices changes the address and loads the page again, so
+   every view can be bookmarked or shared, and Back works.
+
+   WEB (from the build): { data: folder of the topic's data files, defaults: practice codes
+   when the address has none, max: most practices at once, version: added to the data files'
+   addresses so a new build's files are fetched, not a saved copy }.
+   Only the practices in the data's "site" list (common/settings.py SITE_ICB) can be picked;
+   the others are still in the comparisons.
+   The site's links marked data-keep (the other dashboards) get the same practices, and if the
+   site counts visitors (SITE_COUNT, site/build.py) each practice looked at is counted.
+   WEB_TOPIC (the topic's web.js): { build(national, picks, get) -> bundle,
+   icbName(national, code), views: { select, all(B), toView(value, B), toValue(view, B) } }. */
+// A code as it's written in the data files' names (common/web_data.py file_key)
+function fileKey(s) { return String(s).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+
+(() => {
+  const params = new URLSearchParams(location.search);
+  const status = (text, error) => { const n = $("pkNote"); n.textContent = text; n.classList.toggle("err", !!error); };
+  const get = async path => {
+    const r = await fetch(WEB.data + path + (WEB.version ? "?v=" + encodeURIComponent(WEB.version) : ""));
+    if (!r.ok) throw new Error(`couldn't load ${path} (${r.status})`);
+    return r.json();
+  };
+
+  // The address for some practices (and which of them to show: "all", or one code)
+  function address(codes, view) {
+    const u = new URL(location.href);
+    u.searchParams.set("p", codes.join(","));
+    if (view) u.searchParams.set("view", view); else u.searchParams.delete("view");
+    u.search = u.searchParams.toString().replace(/%2C/gi, ",");   // ?p=L81015,Y02578, easier to read and share
+    return u.toString();
+  }
+  const go = (codes, view) => location.assign(address(codes, view));
+
+  // The practices asked for: in the address, or else the defaults. Codes that aren't in the data,
+  // or can't be picked on the site, are dropped (with a note).
+  function picked(N, idx) {
+    const asked = (params.get("p") || "").split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean);
+    const known = list => [...new Set(list)].filter(c => idx.has(c)).slice(0, WEB.max);
+    let ok = known(asked);
+    if (!ok.length) ok = known(WEB.defaults);   // none of them found: open on the defaults (with a note)
+    const unknown = asked.filter(c => !idx.has(c));
+    return { picks: ok.map(c => idx.get(c)), unknown };
+  }
+
+  /* The picker: one chip per practice (its colour on the charts, name, code, remove button), and
+     a search box to add one, by name or code. */
+  function picker(N, picks, site) {
+    const P = N.practices;
+    const codes = picks.map(i => P[i][0]);
+    $("pkChips").innerHTML = picks.map((i, k) => `<li class="pk-chip"><i style="background:${colourOf(k)}"></i>`
+      + `<span>${esc(P[i][1])} <span class="code">${esc(P[i][0])}</span></span>`
+      + (picks.length > 1 ? `<button type="button" class="pk-x" data-k="${k}" aria-label="Remove ${esc(P[i][1])}">×</button>` : "")
+      + `</li>`).join("");
+    $("pkChips").querySelectorAll(".pk-x").forEach(b => b.onclick = () => {
+      const left = codes.filter((_, k) => k !== +b.dataset.k);
+      go(left, left.length > 1 ? "all" : null);
+    });
+
+    const input = $("pkInput"), list = $("pkList"), full = picks.length >= WEB.max;
+    input.disabled = full;
+    input.placeholder = full ? `Up to ${WEB.max} practices: remove one to add another` : "Add a practice: name or code";
+    // Searchable text for each practice, made once
+    const hay = P.map(p => (p[0] + " " + p[1]).toLowerCase());
+    let hits = [], active = -1;
+    function find(q) {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      const out = [];
+      for (const i of site) {
+        if (out.length >= 200) break;
+        if (!picks.includes(i) && words.every(w => hay[i].includes(w))) out.push(i);
+      }
+      // exact code first, then codes and names that start with what was typed
+      const q0 = words[0], score = i => P[i][0].toLowerCase() === q0 ? 0 : P[i][0].toLowerCase().startsWith(q0) ? 1
+        : P[i][1].toLowerCase().startsWith(q0) ? 2 : 3;
+      return out.sort((a, b) => score(a) - score(b) || P[a][1].localeCompare(P[b][1])).slice(0, 12);
+    }
+    function show() {
+      list.hidden = !hits.length;
+      input.setAttribute("aria-expanded", String(hits.length > 0));
+      list.innerHTML = hits.map((i, k) => `<li role="option" id="pk_${k}" data-i="${i}" aria-selected="${k === active}">`
+        + `<b>${esc(P[i][1])}</b> <span class="code">${esc(P[i][0])}</span>`
+        + `<span class="pk-icb">${esc(WEB_TOPIC.icbName(N, i))}</span></li>`).join("");
+      if (active >= 0) input.setAttribute("aria-activedescendant", "pk_" + active); else input.removeAttribute("aria-activedescendant");
+      list.querySelectorAll("li").forEach(li => li.onmousedown = e => { e.preventDefault(); add(+li.dataset.i); });
+    }
+    const add = i => go([...codes, P[i][0]], "all");
+    input.oninput = () => { hits = find(input.value); active = hits.length ? 0 : -1; show(); };
+    input.onkeydown = e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!hits.length) return;
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+        show();
+      } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); add(hits[active]); }
+      else if (e.key === "Escape") { hits = []; show(); }
+    };
+    input.onblur = () => { hits = []; show(); };
+  }
+
+  // Run the page's own script, with the bundle made from the web files
+  function runApp(B) {
+    window.__BUNDLE__ = B;
+    const s = document.createElement("script");
+    s.textContent = $("app").textContent;
+    document.body.appendChild(s);
+  }
+
+  // Open on the view in the address, and keep the address up to date when it's changed on the page
+  function views(B) {
+    const v = WEB_TOPIC.views, sel = $(v.select), want = params.get("view");
+    if (want) {
+      const value = v.toValue(want, B);
+      if (value != null && [...sel.options].some(o => o.value === String(value))) {
+        sel.value = String(value);
+        sel.dispatchEvent(new Event("change"));
+      }
+    }
+    sel.addEventListener("change", () => history.replaceState(null, "", address(B.__codes, v.toView(sel.value, B))));
+  }
+
+  async function start() {
+    status("Loading…");
+    try {
+      const N = await get("national.json");
+      // only the practices the site lets you pick (all of them in data made before "site" was added)
+      const site = N.site || N.practices.map((_, i) => i);
+      const idx = new Map(site.map(i => [N.practices[i][0], i]));
+      const { picks, unknown } = picked(N, idx);
+      if (!picks.length) throw new Error("none of the practices asked for are in the data: " + unknown.join(", "));
+      picker(N, picks, site);
+      const codes = picks.map(i => N.practices[i][0]);
+      document.querySelectorAll("a[data-keep]").forEach(a => {
+        a.href = a.getAttribute("href").split("?")[0] + "?p=" + codes.join(",");
+      });
+      // counted as events: the page and practice code (never anything about the visitor)
+      if (window.SITE_COUNT) codes.forEach(c => SITE_COUNT(`${location.pathname.split("/").pop() || "index"}/${c}`, c, true));
+      const B = await WEB_TOPIC.build(N, picks, get);
+      B.__codes = codes;
+      const notes = [];
+      if (unknown.length) notes.push(`Not found among the practices you can pick: ${unknown.join(", ")}.`);
+      if (B.__note) notes.push(B.__note);
+      status(notes.join(" "));
+      runApp(B);
+      views(B);
+    } catch (e) {
+      console.error(e);
+      status("Sorry, the data didn't load: " + e.message + ". Try reloading the page.", true);
+    }
+  }
+  start();
+})();
+
+</script>
