@@ -7,7 +7,7 @@ output: site_out/downloads/<topic>.zip    (written by site/build.py)
 Description:
 The figures are the ones the dashboards show, taken from the same data files, so a download
 always matches the site. One row per practice and month (QOF: per practice, year and measure).
-1. Patients, appointments, workforce and telephony: every practice in England.
+1. Patients, appointments, workforce, telephony and patient feedback: every practice in England.
 2. QOF: the practices in settings.SITE_ICB (the site doesn't keep every practice's QOF figures),
    with England's median and quartiles for each measure, to compare with.
 A figure is blank where the dashboards leave it out (e.g. lists under 1,000 patients); each
@@ -92,6 +92,29 @@ def telephony(n: dict):
              "Callback requested (%)"], rows)
 
 
+FFT_STATUS = {"s": "Figures", "*": "Fewer than 5 responses", "n": "No data"}
+
+
+def feedback(n: dict):
+    """One month's figures, as the dashboard shows them with 1 month chosen (rules: feedback measures.py)."""
+    icbs, R, rows = icb_names(n), n["rules"], []
+    for m, mon in enumerate(n["months"]):
+        st = n["status"][m]
+        for i, (code, name, icb) in enumerate(n["practices"]):
+            if st[i] == "-":
+                continue
+            g = {k: n[k][m][i] for k in ("resp", "n", "vgood", "pos", "neg", "modes", "digital", "list")}
+            share = lambda k: pct(g[k] / g["n"]) if g["n"] is not None and g["n"] >= R["minResponses"] else ""
+            rate = (r(g["resp"] / g["list"] * 1000) if g["resp"] is not None and g["list"] is not None
+                    and g["list"] >= R["minList"] else "")
+            digital = pct(g["digital"] / g["modes"]) if g["modes"] is not None and g["modes"] >= R["minResponses"] else ""
+            rows.append([code, name, icb or "", icbs.get(icb, ""), month(mon), FFT_STATUS[st[i]],
+                         "" if g["list"] is None else g["list"], "" if g["resp"] is None else g["resp"], rate,
+                         share("pos"), share("neg"), share("vgood"), digital])
+    return (["Practice code", "Practice name", "ICB code", "ICB", "Month", "Status", "Registered patients", "Responses",
+             "Responses per 1,000 patients", "Positive (%)", "Negative (%)", "Very good (%)", "By text or online (%)"], rows)
+
+
 QUALITY = ["Provided", "Partly estimated", "Fully estimated", "No data"]
 
 
@@ -156,7 +179,8 @@ def qof(n: dict):
 
 # SECTION 2: What each download says about itself (the README, and the Data page)
 
-TABLES = {"patients": patients, "appointments": appointments, "workforce": workforce, "qof": qof, "telephony": telephony}
+TABLES = {"patients": patients, "appointments": appointments, "workforce": workforce, "qof": qof, "telephony": telephony,
+          "feedback": feedback}
 
 ABOUT = {
     "patients": ("Patients registered at each practice in England, month by month, with the patients aged under 15 "
@@ -196,6 +220,18 @@ ABOUT = {
                    "within 2 minutes is a share of answered calls (those that waited up to 120 seconds).",
                    "Phone systems are set up differently from practice to practice, so NHS England advises caution in "
                    "comparing practices. Missed calls include voicemails."]),
+    "feedback": ("GP Friends and Family Test results for each practice in England, month by month: responses, responses "
+                 "per 1,000 registered patients, and the shares of answers that were positive (very good or good), negative "
+                 "(poor or very poor) and very good, and the share of responses collected by text message or online.",
+                 ["Status: Figures; Fewer than 5 responses (NHS England publishes only the number of responses); or No "
+                  "data (the practice sent none that month).",
+                  "The shares are blank with fewer than 30 responses in the month (the dashboard can add 3 or 12 months "
+                  "together instead), and responses per 1,000 patients for lists under 1,000.",
+                  "By text or online is blank when the practice's collection methods don't add up to its responses (within "
+                  "5%): some practices' are clearly wrong, e.g. all zero.",
+                  "Registered patients: the list size in NHS England's FFT file.",
+                  "Practices choose how and when to ask for feedback, and NHS England says the results aren't meant for "
+                  "comparing providers: compare with care."]),
     "qof": ("Quality and Outcomes Framework results for each practice in {icb}, year by year: points achieved (all of QOF "
             "and each area), disease prevalence, and each indicator's achievement and personalised care adjustments "
             "(PCAs), with England's median and quartiles for comparison.",

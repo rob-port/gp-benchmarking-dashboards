@@ -39,7 +39,7 @@ STATE_DIR = DATA_DIR / ".state"          # what each update last finished with
 LOCK_FILE = DATA_DIR / ".update.lock"
 LOG_DIR = PROJECT_ROOT / "logs"
 # The code and settings that make the pages: if any of these change, the pages are made again
-CODE_DIRS = ["common", "appointments", "patients", "workforce", "qof", "telephony", "vendor"]
+CODE_DIRS = ["common", "appointments", "patients", "workforce", "qof", "telephony", "feedback", "vendor"]
 CODE_SUFFIXES = {".py", ".html", ".css", ".xlsx", ".js"}
 WROTE_PAGE = re.compile(r"^Wrote (.+?\.html)\b")   # how the page builders report a finished page
 

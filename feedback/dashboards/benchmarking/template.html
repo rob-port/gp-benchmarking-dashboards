@@ -1,0 +1,447 @@
+<title>__TITLE__</title>
+<style>
+/*__SHARED_CSS__*/
+/* STYLE
+   This page's own rules. The colours and the rules every benchmarking page shares are in
+   common/dashboard_shared.css (built in above). */
+
+/* Page heading: an NHS blue band, as on the other dashboards */
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; justify-content: space-between;
+  background: var(--blue); color: #fff; border-radius: 8px; padding: 18px 20px; }
+header .eyebrow, header .sub, header .meta, header .label, header .meta div { color: rgba(255,255,255,.88); }
+header h1, header b, header a { color: #fff; }
+
+/* Toolbar: practice, compare with, months added together, month, trend range */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 12px 14px; }
+.seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Why a practice has no figures */
+.notes { margin: 0; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warning);
+  border-radius: 8px; font-size: 13px; }
+.notes p { margin: 2px 0; }
+
+/* Panels */
+.panel { padding: 14px 16px 10px; min-width: 0; }
+.ptitle { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: flex-end; margin-bottom: 6px; }
+.ptitle p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+
+/* Measure cards (click one to show it below) */
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.card .lab { font-size: 12px; color: var(--text-2); }
+.mrow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
+.mrow i { flex: none; width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.mrow .mn { color: var(--text-2); white-space: nowrap; }
+.mrow b { font-size: 18px; font-weight: 700; margin-left: auto; }
+.mrow .mp { margin-left: auto; font-size: 11.5px; color: var(--text-2); text-align: right; white-space: nowrap; }
+
+/* Detail panel: two charts, legend, table */
+.chart { width: 100%; height: 380px; }
+details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--text-2); font-weight: 600; }
+.note { font-size: 12px; }
+
+/* What patients said, and how they were asked */
+.saidchart { width: 100%; }
+.modechart { width: 100%; height: 320px; }
+
+/* Narrower screens: stack things */
+@media (max-width: 700px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } }
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .card { padding: 10px 11px 6px; }
+  .card .val { font-size: 22px; }
+  .card .spark { height: 30px; }
+}
+</style>
+
+<!-- ================================================================ PAGE LAYOUT
+     Empty boxes with ids; the script below fills them in. -->
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Patient feedback benchmarking · Practice <span id="gpCode"></span></div>
+      <h1 id="gpName"></h1>
+      <div class="sub" id="gpIcb"></div>
+    </div>
+    <div class="meta">
+      <div><b id="rangeAll"></b></div>
+      <div><a href="https://www.england.nhs.uk/fft/friends-and-family-test-data/" target="_blank" rel="noopener">NHS England, Friends and Family Test data</a> (GP practices)</div>
+      <div class="dates" id="dates"></div>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Choose what to compare">
+    <div class="ctl"><label class="label" for="practiceSel">Practice</label><select id="practiceSel"></select></div>
+    <div class="ctl"><span class="label" id="cmpL">Compare with</span>
+      <div class="seg" role="group" aria-labelledby="cmpL" id="segCmp">
+        <button type="button" data-v="england">England</button><button type="button" data-v="icb">ICB</button>
+      </div>
+    </div>
+    <div class="ctl"><span class="label" id="winL">Months added together</span>
+      <div class="seg" role="group" aria-labelledby="winL" id="segWin">
+        <button type="button" data-v="1">1</button><button type="button" data-v="3">3</button><button type="button" data-v="12">12</button>
+      </div>
+    </div>
+    <div class="ctl"><label class="label" for="monthSel" id="monthL">Month</label><select id="monthSel"></select></div>
+    <div class="ctl"><label class="label" for="fromM">Trend from</label><select id="fromM"></select></div>
+    <div class="ctl"><label class="label" for="toM">to</label><select id="toM"></select></div>
+  </section>
+
+  <section class="notes" id="notes" role="status" hidden></section>
+
+  <section class="cards" id="cards" aria-label="Measures"></section>
+
+  <section class="panel" aria-labelledby="detailH">
+    <div class="ptitle"><div><h2 id="detailH"></h2><p id="detailSub"></p></div></div>
+    <div class="charts">
+      <div><h3 class="label" id="trendH">Over time</h3><div id="trendChart" class="chart"></div></div>
+      <div><h3 class="label" id="rankH"></h3><div id="rankChart" class="chart"></div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <details><summary id="tableSum"></summary><div class="tablewrap" id="table"></div></details>
+  </section>
+
+  <section class="panel" aria-labelledby="saidH">
+    <div class="ptitle"><div><h2 id="saidH">What patients said</h2><p id="saidSub"></p></div></div>
+    <div id="saidChart" class="saidchart"></div>
+    <div class="legend" id="saidLegend"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="modeH">
+    <div class="ptitle"><div><h2 id="modeH">How responses were collected</h2><p id="modeSub"></p></div></div>
+    <div id="modeChart" class="modechart"></div>
+    <div class="legend" id="modeLegend"></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+/*__SHARED_JS__*/
+/* 1. DATA AND SMALL TOOLS
+   B is the bundle of data from data_processing/step3_make_bundle.py (benchmark_bundle.json):
+   months, practices, month x practice grids of counts (resp, n, vgood, pos, neg, modes, digital,
+   list) and status, the ICB group, the comparison groups' answers and collection methods
+   (pooled), and for the page's own practices their answers and collection methods (detail). */
+const B = /*__DATA__*/null;
+const months = B.months;
+// The practices being looked at (SEL), each drawn in its own colour; ME is the first, NAME
+// what the page calls them.
+let SEL = [B.self], ME = B.self, NAME = B.practice.name;
+const shortName = i => B.practices[i][1].replace(/\s+(medical practice|medical centre|medical center|health centre|surgery|practice)$/i, "");
+
+
+/* ================================================================ 2. MEASURES AND COMPARISON GROUPS
+   Each measure is worked out from the counts added up over the months chosen (the month, or it
+   and the 2 or 11 before): see data_processing/measures.py. */
+const MEAS = {
+  resp:     { label: "Responses", pct: false },
+  rate:     { label: "Responses per 1,000 patients", pct: false, dp: 1 },
+  pos:      { label: "Positive", pct: true, of: "very good or good", high: true },
+  neg:      { label: "Negative", pct: true, of: "poor or very poor" },
+  vgood:    { label: "Very good", pct: true, of: "of responses", high: true },
+  digital:  { label: "By text or online", pct: true, of: "of responses with a collection method" },
+};
+// Show a figure: percentages to 1 decimal place, responses as whole numbers, per 1,000 to 1 place (halves round up)
+const fmt = (meas, v) => v == null ? "–" : MEAS[meas].pct ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%"
+  : MEAS[meas].dp ? (Math.round(v * 10 + 1e-9) / 10).toFixed(1) : nf.format(Math.round(v + 1e-9));
+
+const ALL = B.practices.map((_, i) => i);
+const groupMembers = g => g === "england" ? ALL : B.icb;
+const groupName = (g, long) => g === "england" ? "England" : long ? B.practice.icbName + " ICB" : "ICB";
+const R = B.rules;
+
+// The months added together for month m (none if the data don't go back far enough)
+const windowOf = m => m - state.win + 1 >= 0 ? Array.from({ length: state.win }, (_, j) => m - state.win + 1 + j) : null;
+const periodText = m => state.win === 1 ? fmtMonth(months[m]) : `the ${state.win} months to ${fmtMonth(months[m])}`;
+
+// One practice's figures for month m: the counts added up over the window
+function counts(i, W) {
+  const c = { resp: 0, sent: 0, n: 0, vgood: 0, pos: 0, neg: 0, modes: 0, digital: 0, list: null };
+  for (const k of W) {
+    const r = B.resp[k][i];
+    if (r != null) { c.resp += r; c.sent++; }
+    if (B.n[k][i] != null) { c.n += B.n[k][i]; c.vgood += B.vgood[k][i]; c.pos += B.pos[k][i]; c.neg += B.neg[k][i]; }
+    if (B.modes[k][i] != null) { c.modes += B.modes[k][i]; c.digital += B.digital[k][i]; }
+    if (B.list[k][i] != null) c.list = B.list[k][i];   // the newest list size in the window
+  }
+  return c;
+}
+function measureOf(meas, c) {
+  if (!c.sent) return null;
+  switch (meas) {
+    case "resp": return c.resp;
+    case "rate": return c.list >= R.minList ? c.resp / c.sent / c.list * 1000 : null;
+    case "digital": return c.modes >= R.minResponses ? c.digital / c.modes : null;
+    default: return c.n >= R.minResponses ? c[meas] / c.n : null;
+  }
+}
+// Every practice's figure for a measure and month, for the current window (kept, as the charts ask again)
+const cache = new Map();
+function rowOf(meas, m) {
+  const key = `${meas}|${state.win}|${m}`;
+  if (!cache.has(key)) {
+    const W = windowOf(m);
+    cache.set(key, W ? ALL.map(i => measureOf(meas, counts(i, W))) : ALL.map(() => null));
+  }
+  return cache.get(key);
+}
+
+// A group's figures for one month and measure. The practices shown are left out of the median and ranking.
+function groupStats(m, meas, g) {
+  const row = rowOf(meas, m);
+  const vals = groupMembers(g).filter(i => !SEL.includes(i)).map(i => row[i]).filter(v => v != null).sort((a, b) => a - b);
+  const n = vals.length;
+  const who = SEL.map(i => {
+    const v = row[i] ?? null;
+    return { i, v, higherThan: v == null || !n ? null : vals.filter(x => x < v).length / n,
+                   lowerThan: v == null || !n ? null : vals.filter(x => x > v).length / n };
+  });
+  return { n, vals, who, me: who[0].v, med: quantile(vals, .5), p25: quantile(vals, .25), p75: quantile(vals, .75),
+    higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+}
+
+/* ================================================================ 3. PAGE STATE AND CONTROLS */
+const MEASURES = Object.keys(MEAS);
+const sentIn = (k, i) => B.resp[k][i] != null;
+const lastWithData = (() => {
+  for (let m = months.length - 1; m >= 0; m--) if (B.choices.some(i => sentIn(m, i))) return m;
+  return months.length - 1;
+})();
+const state = { cmp: B.icb.length > 1 ? "icb" : "england", measure: "pos", win: 12, month: lastWithData,
+                from: 0, to: lastWithData };
+const trendMonths = () => Array.from({ length: state.to - state.from + 1 }, (_, j) => state.from + j);
+// The trend starts at the first month with a full window
+const fitTrend = () => { const first = Math.min(state.win - 1, state.to); if (state.from < first) state.from = first; };
+
+function setup() {
+  $("gpIcb").textContent = B.practice.icbName + " ICB";
+  B.choices.forEach(i => $("practiceSel").add(new Option(B.practices[i][1], i)));
+  if (B.choices.length > 1)
+    $("practiceSel").add(new Option(B.choices.length === 2 ? "Both practices" : `All ${B.choices.length} practices`, "all"));
+  $("practiceSel").value = ME;
+  $("practiceSel").onchange = e => {
+    SEL = e.target.value === "all" ? B.choices.slice() : [+e.target.value];
+    ME = SEL[0];
+    NAME = SEL.length > 1 ? andList(SEL.map(shortName)) : B.practices[ME][1];
+    render();
+  };
+  $("rangeAll").textContent = fmtMonth(months[0]) + " to " + fmtMonth(months[months.length - 1]);
+  $("dates").textContent = datesText(B.dates);
+
+  months.forEach((m, i) => ["monthSel", "fromM", "toM"].forEach(id => $(id).add(new Option(fmtMonth(m), i))));
+  const sync = () => { $("monthSel").value = state.month; $("fromM").value = state.from; $("toM").value = state.to; };
+  fitTrend(); sync();
+  $("monthSel").onchange = e => { state.month = +e.target.value; render(); };
+  $("fromM").onchange = e => { state.from = +e.target.value; if (state.from > state.to) state.to = state.from; sync(); render(); };
+  $("toM").onchange = e => { state.to = +e.target.value; if (state.to < state.from) state.from = state.to; sync(); render(); };
+
+  $("segCmp").querySelectorAll("button").forEach(b => b.onclick = () => { state.cmp = b.dataset.v; render(); });
+  $("segWin").querySelectorAll("button").forEach(b => b.onclick = () => { state.win = +b.dataset.v; fitTrend(); sync(); render(); });
+
+  $("cards").innerHTML = MEASURES.map(k => `<button type="button" class="card" data-m="${k}">
+      <span class="lab">${esc(MEAS[k].label)}</span><span class="val" id="v_${k}"></span>
+      <span class="cmp" id="c_${k}"></span><span class="pos" id="p_${k}"></span>
+      <span class="spark" id="s_${k}"></span><span class="hint" id="h_${k}"></span></button>`).join("");
+  $("cards").querySelectorAll(".card").forEach(c => c.onclick = () => { state.measure = c.dataset.m; render(); });
+}
+
+function heading() {
+  $("gpCode").textContent = SEL.map(i => B.practices[i][0]).join(" · ");
+  $("gpName").textContent = NAME;
+  document.title = NAME + " Patient Feedback Benchmarking";
+  $("monthL").textContent = state.win === 1 ? "Month" : "Up to";
+  ["segCmp", "segWin"].forEach(id => $(id).querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.v === String({ segCmp: state.cmp, segWin: state.win }[id]))));
+}
+
+/* 4. WHY A PRACTICE HAS NO FIGURES (or fewer months than chosen): from each month's status in
+   NHS England's files: s figures, * under 5 responses (only the number is published), n no data
+   sent, - not in that month's file */
+function whyNone(i, m, W) {
+  const name = esc(B.practices[i][1]), st = W.map(k => B.status[k][i]);
+  const gone = W.filter((k, j) => st[j] === "n" || st[j] === "-"), few = W.filter((k, j) => st[j] === "*");
+  const list = ks => andList(ks.map(k => fmtMonth(months[k])));
+  if (gone.length === W.length) return `${name} sent no Friends and Family Test figures for ${periodText(m)}.`;
+  const out = [];
+  if (gone.length) out.push(`${name} sent no figures for ${list(gone)}` + (state.win > 1 ? "; the figures use its other months." : "."));
+  if (few.length) out.push(`${name} had fewer than 5 responses in ${list(few)}, so NHS England published only the number of responses.`);
+  const c = counts(i, W);
+  if (c.n < R.minResponses) out.push(`${name} had fewer than ${R.minResponses} answered responses in ${periodText(m)}, `
+    + "so its percentages aren't shown" + (state.win < 12 ? ": try adding more months together." : "."));
+  else if (c.modes < R.minResponses) out.push(`${name}'s collection methods don't add up to its responses in ${periodText(m)}, `
+    + "so “by text or online” isn't shown.");
+  return out.join(" ");
+}
+function notes() {
+  const W = windowOf(state.month);
+  const lines = W ? SEL.map(i => whyNone(i, state.month, W)).filter(Boolean)
+    : [`The figures start in ${fmtMonth(months[0])}, so there aren't ${state.win} months to ${fmtMonth(months[state.month])}.`];
+  $("notes").hidden = !lines.length;
+  $("notes").innerHTML = lines.map(l => `<p>${l}</p>`).join("");
+}
+
+/* 5. MEASURE CARDS */
+function cards() {
+  MEASURES.forEach(k => {
+    const st = groupStats(state.month, k, state.cmp), v = $("v_" + k);
+    if (SEL.length > 1) {
+      v.className = "val multi";
+      v.innerHTML = st.who.map((w, j) => `<span class="mrow"><i style="background:${colourOf(j)}"></i>`
+        + `<span class="mn">${esc(shortName(w.i))}</span><b>${fmt(k, w.v)}</b><span class="mp">${esc(position(w))}</span></span>`).join("");
+      $("p_" + k).textContent = "";
+    } else {
+      v.className = "val";
+      v.textContent = fmt(k, st.me);
+      $("p_" + k).textContent = position(st);
+    }
+    $("c_" + k).innerHTML = st.med == null ? "No comparison" : `${groupName(state.cmp)} median <b>${fmt(k, st.med)}</b>`;
+    $("h_" + k).textContent = MEAS[k].of || (k === "rate" ? "a month" : state.win === 1 ? "in the month" : `in the ${state.win} months`);
+    document.querySelector(`.card[data-m="${k}"]`).setAttribute("aria-pressed", k === state.measure);
+    const T = trendMonths();
+    drawSparkline("s_" + k, T.map(i => months[i]), T.map(m => groupStats(m, k, state.cmp)));
+  });
+}
+
+/* 6. DETAIL PANEL (the chosen measure) */
+function detail() {
+  const meas = state.measure, g = state.cmp, m = state.month;
+  const st = groupStats(m, meas, g);
+  $("detailH").textContent = MEAS[meas].label + (MEAS[meas].of ? ` (${MEAS[meas].of})` : meas === "rate" ? " (a month)" : "");
+  $("detailSub").textContent = `vs ${groupName(g, true)} · ${nf.format(st.n)} practices with figures in ${periodText(m)}`;
+  $("trendH").textContent = state.win === 1 ? "Over time" : `Over time (each point: the ${state.win} months to that month)`;
+  $("rankH").textContent = capital(periodText(m));
+  trendChart(meas, g);
+  rankChart(meas, g, st);
+  table(meas, g);
+}
+
+function trendChart(meas, g) {
+  const T = trendMonths(), x = T.map(i => months[i]), S = T.map(m => groupStats(m, meas, g));
+  const pct = MEAS[meas].pct, hv = pct ? "%{y:.1%}" : MEAS[meas].dp ? "%{y:,.1f}" : "%{y:,.0f}", band = rgba(css("--grey"), 0.35);
+  const traces = [
+    { x, y: S.map(s => s.p75), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+    { x, y: S.map(s => s.p25), type: "scatter", mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: band,
+      customdata: S.map(s => [s.p25, s.p75]),
+      hovertemplate: `Middle 50%: ${pct ? "%{customdata[0]:.1%}–%{customdata[1]:.1%}" : "%{customdata[0]:,.1f}–%{customdata[1]:,.1f}"}<extra></extra>` },
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines+markers", line: { color: css("--text"), width: 2, dash: "dash" },
+      marker: { size: 4, color: css("--text") }, hovertemplate: `Median: ${hv}<extra></extra>` },
+  ];
+  SEL.forEach((i, j) => traces.push({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines+markers",
+    line: { color: colourOf(j), width: 2.5 }, marker: { size: 6, color: colourOf(j) },
+    hovertemplate: `${esc(SEL.length > 1 ? shortName(i) : NAME)}: ${hv}<extra></extra>` }));
+  const shapes = state.month >= state.from && state.month <= state.to ? [{ type: "line", xref: "x", yref: "paper",
+    x0: months[state.month], x1: months[state.month], y0: 0, y1: 1, line: { color: css("--line"), width: 1 } }] : [];
+  const w = $("trendChart").clientWidth;
+  Plotly.react("trendChart", traces, layout({
+    xaxis: dateAxis({ dtick: w < 420 ? "M6" : w < 620 ? "M4" : "M2" }),
+    // high: near 100% for most practices, so the axis fits the figures rather than starting at 0
+    yaxis: valueAxis({ tickformat: pct ? ".0%" : ",", rangemode: MEAS[meas].high ? "normal" : "tozero" }),
+    hovermode: "x unified", showlegend: false, shapes,
+  }), PLOT_OPTIONS);
+  $("legend").innerHTML = SEL.map((i, j) => `<span><i class="ln" style="border-color:${colourOf(j)}"></i>${esc(B.practices[i][1])}</span>`).join("")
+    + `<span><i class="ln dash" style="border-color:${css("--text")}"></i>${esc(groupName(g))} median</span>`
+    + `<span><i style="background:${band}"></i>Middle 50%</span>`
+    + `<span><i style="background:${css("--grey")};border-radius:50%;width:8px;height:8px"></i>Other practices</span>`;
+}
+
+function rankChart(meas, g, st) {
+  const row = rowOf(meas, state.month), hv = v => fmt(meas, v);
+  drawRankChart("rankChart", { row, st, hv, others: groupMembers(g).filter(i => !SEL.includes(i) && row[i] != null),
+    label: i => `${esc(B.practices[i][1])}: ${hv(row[i])}`, name: w => SEL.length > 1 ? shortName(w.i) : NAME,
+    tickformat: MEAS[meas].pct ? ".0%" : ",", notNegative: true });
+}
+
+function table(meas, g) {
+  const m = state.month, row = rowOf(meas, m), england = g === "england";
+  $("tableSum").textContent = england ? "Table: top and bottom 25" : "Table";
+  let list = (england ? ALL : [...groupMembers(g), ...SEL]).filter((i, k, a) => a.indexOf(i) === k && row[i] != null)
+    .sort((a, b) => row[b] - row[a]);
+  const rank = new Map(list.map((i, k) => [i, k + 1]));
+  if (england) { const keep = new Set([...list.slice(0, 25), ...list.slice(-25), ...SEL]); list = list.filter(i => keep.has(i)); }
+  let prev = 0;
+  const body = list.map(i => {
+    const r = rank.get(i), gap = england && prev && r - prev > 1 ? `<tr><td colspan="3">…</td></tr>` : "";
+    const j = SEL.indexOf(i), dot = j >= 0 && SEL.length > 1 ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+    prev = r;
+    return `${gap}<tr class="${j >= 0 ? "me" : ""}"><td>${r}</td><td>${dot}${esc(B.practices[i][1])} <span class="code">${B.practices[i][0]}</span></td>`
+      + `<td>${fmt(meas, row[i])}</td></tr>`;
+  }).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Rank</th><th>Practice</th><th>${esc(MEAS[meas].label)}</th></tr></thead>`
+    + `<tbody>${body}</tbody></table><p class="note">${nf.format(rank.size)} practices, ${esc(periodText(m))}</p>`;
+}
+
+/* 7. WHAT PATIENTS SAID AND HOW THEY WERE ASKED: the answers (and collection methods) added up
+   over the months chosen, for the practices shown and every practice in the comparison group.
+   Each month's list is [the answers ..., the collection methods ...]. */
+const NA = B.labels.answers.length;
+const ANSWER_COLOURS = ["#006747", "#78be20", "#aeb7bd", "#ed8b00", "#d5281b", "#d8dde0"];
+const ANSWER_NAMES = ["Very good", "Good", "Neither good nor poor", "Poor", "Very poor", "Don't know"];
+const MODE_NAMES = ["Handwritten", "Phone call", "Tablet or kiosk", "Text message", "App or online", "Other"];
+function addUp(lists, W, from, len) {
+  const out = new Array(len).fill(0);
+  let any = false;
+  for (const k of W) { const l = lists[k]; if (l) { any = true; for (let j = 0; j < len; j++) out[j] += l[from + j]; } }
+  return any && out.some(v => v > 0) ? out : null;
+}
+const shares = a => { const t = a.reduce((x, y) => x + y, 0); return a.map(v => v / t); };
+
+function rowsShown(W, part) {   // [{name, colour, counts}] for the practices shown, then the comparison group
+  const own = SEL.map((i, j) => ({ name: SEL.length > 1 ? shortName(i) : B.practices[i][1], colour: colourOf(j),
+    counts: B.detail[i] ? addUp(part === "answers" ? B.detail[i].answers : B.detail[i].modes, W, 0, part === "answers" ? NA : B.labels.modes.length) : null }));
+  const pooled = B.pooled[state.cmp === "england" ? "england" : "icb"];
+  const group = { name: groupName(state.cmp) + " (all responses)", colour: css("--grey"),
+    counts: addUp(pooled, W, part === "answers" ? 0 : NA, part === "answers" ? NA : B.labels.modes.length) };
+  return [...own, group];
+}
+
+function said() {
+  const W = windowOf(state.month);
+  $("saidSub").textContent = W ? `Answers to “Overall, how was your experience of our service?”, ${periodText(state.month)}` : "";
+  const rows = W ? rowsShown(W, "answers").filter(r => r.counts) : [];
+  const y = rows.map(r => r.name + (r.counts ? ` (${nf.format(r.counts.reduce((a, b) => a + b, 0))})` : ""));
+  const traces = ANSWER_NAMES.map((a, j) => ({ type: "bar", orientation: "h", name: a, y,
+    x: rows.map(r => shares(r.counts)[j]), marker: { color: ANSWER_COLOURS[j] },
+    text: rows.map(r => { const v = shares(r.counts)[j]; return v >= 0.04 ? Math.round(v * 100) + "%" : ""; }),
+    textposition: "inside", insidetextanchor: "middle", textfont: { color: j < 2 || j === 4 ? "#fff" : css("--text"), size: 11 },
+    hovertemplate: `%{y}: ${a} %{x:.1%}<extra></extra>` }));
+  $("saidChart").style.height = (70 + 46 * Math.max(rows.length, 1)) + "px";
+  Plotly.react("saidChart", rows.length ? traces : [], layout({ barmode: "stack", showlegend: false, bargap: 0.3,
+    margin: { l: 10, r: 10, t: 4, b: 30 },
+    xaxis: { tickformat: ".0%", range: [0, 1], fixedrange: true, gridcolor: css("--line") },
+    yaxis: { autorange: "reversed", fixedrange: true, automargin: true } }), PLOT_OPTIONS);
+  $("saidLegend").innerHTML = rows.length ? ANSWER_NAMES.map((a, j) => `<span><i style="background:${ANSWER_COLOURS[j]}"></i>${a}</span>`).join("")
+    + `<span>Number of responses in brackets</span>` : `<span>No answers for ${esc(W ? periodText(state.month) : fmtMonth(months[state.month]))}.</span>`;
+}
+
+function collected() {
+  const W = windowOf(state.month);
+  $("modeSub").textContent = W ? `Share of responses collected each way, ${periodText(state.month)}. `
+    + "Months whose collection methods don't add up to the responses are left out." : "";
+  const rows = W ? rowsShown(W, "modes").filter(r => r.counts) : [];
+  const x = MODE_NAMES;
+  const traces = [...rows.slice(-1), ...rows.slice(0, -1)].map(r => ({ type: "bar", name: r.name, x, y: shares(r.counts),
+    marker: { color: r.colour }, hovertemplate: `${esc(r.name)}: %{y:.1%}<extra></extra>` }));
+  Plotly.react("modeChart", traces, layout({ barmode: "group", bargap: 0.25, showlegend: false, hovermode: "x unified",
+    xaxis: { fixedrange: true, linecolor: css("--line") }, yaxis: valueAxis({ tickformat: ".0%", rangemode: "tozero" }) }), PLOT_OPTIONS);
+  $("modeLegend").innerHTML = traces.map(t => `<span><i style="background:${t.marker.color}"></i>${esc(t.name)}</span>`).join("")
+    || `<span>No collection methods for ${esc(W ? periodText(state.month) : fmtMonth(months[state.month]))}.</span>`;
+}
+
+/* 8. DRAW EVERYTHING: every button and drop-down calls render() */
+function render() { heading(); notes(); cards(); detail(); said(); collected(); }
+
+const downloadOptions = () => ({
+  topic: "patient_feedback", period: state.win === 1 ? "Month" : `${state.win} months to`, codes: SEL.map(i => B.practices[i][0]),
+  cmp: groupName(state.cmp), names: SEL.map(i => `${B.practices[i][1]} (${B.practices[i][0]})`), compared: groupName(state.cmp, true),
+  periods: months.map((m, k) => ({ label: m.slice(0, 7), k })).filter(p => windowOf(p.k)),
+  measures: MEASURES.map(k => ({ label: MEAS[k].label, pct: MEAS[k].pct, stats: m => groupStats(m, k, state.cmp) })),
+});
+setup();
+addDownload(downloadOptions);
+render();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+</script>

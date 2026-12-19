@@ -60,6 +60,7 @@ SOURCES = {
     "telephony": [("NHS England, Cloud Based Telephony Data in General Practice",
                    NHS + "cloud-based-telephony-data-in-general-practice"),
                   ("NHS England, Patients Registered at a GP Practice", NHS + "patients-registered-at-a-gp-practice")],
+    "feedback": [("NHS England, Friends and Family Test data", "https://www.england.nhs.uk/fft/friends-and-family-test-data/")],
 }
 # Postcodes (workforce's local authority groups): the ONS Postcode Directory's own attribution
 EXTRA_CREDITS = {"workforce": "Contains OS data © Crown copyright and database right. Contains Royal Mail data "
@@ -81,6 +82,9 @@ PAGES = {
     "telephony.html": ("telephony", "Telephony Benchmarking", "Telephony",
                        "Calls into the practice: calls per 1,000 patients, the shares answered, answered within 2 minutes, "
                        "missed and ended in the phone menu, when calls come in, and how long callers waited."),
+    "feedback.html": ("feedback", "Patient Feedback Benchmarking", "Patient feedback",
+                      "Friends and Family Test results: responses per 1,000 patients, the shares positive, negative and "
+                      "very good, what patients said, and how responses were collected, by month or over 3 or 12 months."),
 }
 e = html.escape
 
@@ -328,9 +332,9 @@ def data_page(files: dict) -> str:
 def practice_list() -> list:
     """The practices the site lets you pick (settings.SITE_ICB) in any of the topics, for the
     home page's search: [code, name, ICB], from the topic with the most recent figures for it
-    (workforce, then telephony, then appointments, then patients)."""
+    (workforce, then telephony, then feedback, then appointments, then patients)."""
     out = {}
-    for topic in ["patients", "appointments", "telephony", "workforce"]:
+    for topic in ["patients", "appointments", "feedback", "telephony", "workforce"]:
         n = json.loads((web_dir(topic) / "national.json").read_text(encoding="utf-8"))
         icbs = {k: (v[0] if isinstance(v, list) else v) for k, v in n["icbs"].items()}
         for i in n.get("site", range(len(n["practices"]))):

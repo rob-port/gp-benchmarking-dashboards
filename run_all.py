@@ -6,7 +6,8 @@ inputs: --practices <practice codes> --la <local authority> --group-name <name>
         --name <name for this run's folders> --force --web --only <dashboard> ...
 output: dashboards/appointments_benchmark.html, dashboards/patients_benchmark.html,
         dashboards/workforce_benchmark.html, dashboards/qof_benchmark.html,
-        dashboards/telephony_benchmark.html (a log per dashboard in logs/)
+        dashboards/telephony_benchmark.html, dashboards/feedback_benchmark.html
+        (a log per dashboard in logs/)
 
     python run_all.py
     python run_all.py --practices <code> --name "Other practice"
@@ -36,6 +37,7 @@ DASHBOARDS = {
     "workforce_benchmark":    "workforce/dashboards/benchmarking/update.py",
     "qof_benchmark":          "qof/dashboards/benchmarking/update.py",
     "telephony_benchmark":    "telephony/dashboards/benchmarking/update.py",
+    "feedback_benchmark":     "feedback/dashboards/benchmarking/update.py",
 }
 
 
