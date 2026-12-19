@@ -7,7 +7,7 @@ output: site_out/downloads/<topic>.zip    (written by site/build.py)
 Description:
 The figures are the ones the dashboards show, taken from the same data files, so a download
 always matches the site. One row per practice and month (QOF: per practice, year and measure).
-1. Patients, appointments and workforce: every practice in England.
+1. Patients, appointments, workforce and telephony: every practice in England.
 2. QOF: the practices in settings.SITE_ICB (the site doesn't keep every practice's QOF figures),
    with England's median and quartiles for each measure, to compare with.
 A figure is blank where the dashboards leave it out (e.g. lists under 1,000 patients); each
@@ -77,6 +77,21 @@ def appointments(n: dict):
              "Did not attend (%)", "Booked same day (%)", "Face-to-face (%)"], rows)
 
 
+def telephony(n: dict):
+    icbs, rows = icb_names(n), []
+    keys = ("calls", "rate", "answered", "quick", "missed", "ivr", "callback")
+    for m, mon in enumerate(n["months"]):
+        for i, (code, name, icb) in enumerate(n["practices"]):
+            v = [n[k][m][i] for k in keys]
+            if all(x is None for x in v):
+                continue
+            rows.append([code, name, icb or "", icbs.get(icb, ""), month(mon), "" if v[0] is None else v[0],
+                         r(v[1], 2), *[pct(x) for x in v[2:]]])
+    return (["Practice code", "Practice name", "ICB code", "ICB", "Month", "Inbound calls", "Calls per 1,000 patients",
+             "Answered (%)", "Answered within 2 minutes (% of answered)", "Missed (%)", "Ended in the phone menu (%)",
+             "Callback requested (%)"], rows)
+
+
 QUALITY = ["Provided", "Partly estimated", "Fully estimated", "No data"]
 
 
@@ -141,7 +156,7 @@ def qof(n: dict):
 
 # SECTION 2: What each download says about itself (the README, and the Data page)
 
-TABLES = {"patients": patients, "appointments": appointments, "workforce": workforce, "qof": qof}
+TABLES = {"patients": patients, "appointments": appointments, "workforce": workforce, "qof": qof, "telephony": telephony}
 
 ABOUT = {
     "patients": ("Patients registered at each practice in England, month by month, with the patients aged under 15 "
@@ -168,6 +183,19 @@ ABOUT = {
                    "Sense-check flag: a figure the dashboard flags as unlikely (e.g. GP FTE under 1 per 10,000 patients).",
                    "Local authority: where the practice's postcode is (ONS Postcode Directory, via postcodes.io). "
                    "IMD 2025 score: the practice's deprivation score (OHID Fingertips)."]),
+    "telephony": ("Calls into each practice in England on a cloud based phone system, month by month: inbound calls, "
+                  "calls per 1,000 registered patients, and the shares answered, answered within 2 minutes, missed, ended "
+                  "in the phone menu and with a callback requested.",
+                  ["Only practices taking part in NHS England's collection are included, and practices on a phone account "
+                   "shared with other practices aren't (their calls aren't published separately).",
+                   "A practice-month is left out (all figures blank) with fewer than 250 inbound calls, or calls on fewer "
+                   "than 15 weekdays. The shares are blank when the outcomes (menu, answered, missed, callback) are more "
+                   "than 5% away from the inbound calls; calls per 1,000 patients for lists under 1,000 or outside 20 to "
+                   "3,000.",
+                   "Answered, missed, ended in the phone menu and callback requested are shares of inbound calls; answered "
+                   "within 2 minutes is a share of answered calls (those that waited up to 120 seconds).",
+                   "Phone systems are set up differently from practice to practice, so NHS England advises caution in "
+                   "comparing practices. Missed calls include voicemails."]),
     "qof": ("Quality and Outcomes Framework results for each practice in {icb}, year by year: points achieved (all of QOF "
             "and each area), disease prevalence, and each indicator's achievement and personalised care adjustments "
             "(PCAs), with England's median and quartiles for comparison.",

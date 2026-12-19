@@ -1,5 +1,5 @@
 """
-Build the website: a home page and the three benchmarking pages, with practices picked on the page
+Build the website: a home page and the benchmarking pages, with practices picked on the page
 Author: Rob Porteous
 reads:  data/<topic>/web/   (the bundle steps with --web, or run_all.py --web)
         <topic>/dashboards/benchmarking/template.html and web.js
@@ -57,6 +57,9 @@ SOURCES = {
                   ("postcodes.io (ONS Postcode Directory)", "https://postcodes.io/")],
     "qof": [("NHS England, Quality and Outcomes Framework",
              NHS + "quality-and-outcomes-framework-achievement-prevalence-and-exceptions-data")],
+    "telephony": [("NHS England, Cloud Based Telephony Data in General Practice",
+                   NHS + "cloud-based-telephony-data-in-general-practice"),
+                  ("NHS England, Patients Registered at a GP Practice", NHS + "patients-registered-at-a-gp-practice")],
 }
 # Postcodes (workforce's local authority groups): the ONS Postcode Directory's own attribution
 EXTRA_CREDITS = {"workforce": "Contains OS data © Crown copyright and database right. Contains Royal Mail data "
@@ -75,6 +78,9 @@ PAGES = {
     "qof.html": ("qof", "QOF Benchmarking", "QOF",
                  "Quality and Outcomes Framework points by clinical area, disease prevalence, and each indicator's "
                  "achievement and personalised care adjustments, year by year."),
+    "telephony.html": ("telephony", "Telephony Benchmarking", "Telephony",
+                       "Calls into the practice: calls per 1,000 patients, the shares answered, answered within 2 minutes, "
+                       "missed and ended in the phone menu, when calls come in, and how long callers waited."),
 }
 e = html.escape
 
@@ -183,7 +189,7 @@ HOME_STYLE = """
 @media (max-width: 860px) { .dashes { grid-template-columns: minmax(0, 1fr); } }
 """
 
-# The home page's practice search: picks one practice and points the three dashboards at it
+# The home page's practice search: picks one practice and points the dashboards at it
 HOME_SCRIPT = """
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -320,11 +326,11 @@ def data_page(files: dict) -> str:
 
 
 def practice_list() -> list:
-    """The practices the site lets you pick (settings.SITE_ICB) in any of the three topics, for the
+    """The practices the site lets you pick (settings.SITE_ICB) in any of the topics, for the
     home page's search: [code, name, ICB], from the topic with the most recent figures for it
-    (workforce, then appointments, then patients)."""
+    (workforce, then telephony, then appointments, then patients)."""
     out = {}
-    for topic in ["patients", "appointments", "workforce"]:
+    for topic in ["patients", "appointments", "telephony", "workforce"]:
         n = json.loads((web_dir(topic) / "national.json").read_text(encoding="utf-8"))
         icbs = {k: (v[0] if isinstance(v, list) else v) for k, v in n["icbs"].items()}
         for i in n.get("site", range(len(n["practices"]))):

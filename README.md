@@ -10,19 +10,20 @@ Benchmarking dashboards built from NHS England's monthly (and, for QOF, yearly) 
 | `patients_benchmark.html` | `patients/dashboards/benchmarking/update.py` | patients |
 | `workforce_benchmark.html` | `workforce/dashboards/benchmarking/update.py` | workforce |
 | `qof_benchmark.html` | `qof/dashboards/benchmarking/update.py` | QOF (see `qof/README.md`) |
+| `telephony_benchmark.html` | `telephony/dashboards/benchmarking/update.py` | cloud based telephony, patients (see `telephony/README.md`) |
 
-Each update script downloads any new NHS editions. If nothing is new, it stops there, which takes seconds. Otherwise it processes the data and rebuilds its page. `run_all.py` runs all four.
+Each update script downloads any new NHS editions. If nothing is new, it stops there, which takes seconds. Otherwise it processes the data and rebuilds its page. `run_all.py` runs all five.
 
 ## Layout
 
 ```
-run_all.py            runs the four benchmark update scripts (--only <dashboard> ... for some)
+run_all.py            runs the five benchmark update scripts (--only <dashboard> ... for some)
 common/
   settings.py         defaults: practices, how far back each topic goes, local names, stale-data limits, scheduling
   pipeline.py         runs an update: lock, downloads, skip if nothing new, steps, log
   dashboard_shared.*  the colours, style and chart code every benchmark page shares (built into each page)
   ...                 helpers: months, downloading, practice names, building pages
-<topic>/              appointments/, patients/, workforce/, qof/
+<topic>/              appointments/, patients/, workforce/, qof/, telephony/
   data_processing/    step1_download.py, step2_..., run in number order
   dashboards/benchmarking/   update.py, build_dashboard.py, template.html
 site/                 build.py: the website; downloads.py: its Data page's files; publish.py: update and
@@ -63,7 +64,7 @@ The defaults are in `common/settings.py`.
 
 ## Website
 
-The website has the same four benchmark pages, but anyone can pick up to four practices in BNSSG ICB (`SITE_ICB` in `common/settings.py`) on the page. They're still compared with every practice in England. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
+The website has the same five benchmark pages, but anyone can pick up to four practices in BNSSG ICB (`SITE_ICB` in `common/settings.py`) on the page. They're still compared with every practice in England. The picks go in the address (e.g. `appointments.html?p=L81015,Y02578&view=all`), so a view can be bookmarked or shared.
 
 ```bash
 .venv/bin/python run_all.py --web --force    # the data files (data/<topic>/web/)
@@ -84,7 +85,7 @@ Each page is the same `template.html` as the single-file page. `common/dashboard
 There are two ways to get the figures:
 
 - **Download CSV**, on every dashboard: on the website and in the single-file pages. It saves every measure over the whole period (for patients, the period chosen), for the practices shown, with the comparison group's median, quartiles and number of practices. The comparison, filters and (for workforce) the GP definition and comparator option are the ones currently chosen. Percentages are 0–100, unrounded. The code is `figuresCSV` and `addDownload` in `common/dashboard_shared.js`, and each template's `downloadOptions`.
-- **The Data page**: one zip per topic in `site_out/downloads/`, each holding a CSV and a README (columns, rules for blank figures, sources and licence). `site/downloads.py` makes them from the same `data/<topic>/web/national.json` the dashboards load, so they match the site. Patients, appointments and workforce cover every practice in England, month by month. QOF covers the practices in `SITE_ICB`, with England's median and quartiles, because the site doesn't keep every practice's QOF figures. Together they add about 30 MB to the site.
+- **The Data page**: one zip per topic in `site_out/downloads/`, each holding a CSV and a README (columns, rules for blank figures, sources and licence). `site/downloads.py` makes them from the same `data/<topic>/web/national.json` the dashboards load, so they match the site. Patients, appointments, workforce and telephony cover every practice in England, month by month. QOF covers the practices in `SITE_ICB`, with England's median and quartiles, because the site doesn't keep every practice's QOF figures. Together they add about 30 MB to the site.
 
 The site's name (`SITE_TITLE`) and visitor counting (`GOATCOUNTER`) are set in `common/settings.py`. Counting is off until a GoatCounter code is set. When it's on, it counts the pages opened and the practice codes looked at, without cookies. A dashboard's first visit downloads about 5–10 MB once the host compresses the files.
 

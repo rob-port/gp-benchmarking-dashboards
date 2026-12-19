@@ -1,0 +1,430 @@
+<title>__TITLE__</title>
+<style>
+/*__SHARED_CSS__*/
+/* STYLE
+   This page's own rules. The colours and the rules every benchmarking page shares are in
+   common/dashboard_shared.css (built in above). */
+
+/* Page heading: an NHS blue band, as on the other dashboards */
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; justify-content: space-between;
+  background: var(--blue); color: #fff; border-radius: 8px; padding: 18px 20px; }
+header .eyebrow, header .sub, header .meta, header .label, header .meta div { color: rgba(255,255,255,.88); }
+header h1, header b, header a { color: #fff; }
+
+/* Toolbar: practice, compare with, month, trend range */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 12px 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Why a practice has no figures this month */
+.notes { margin: 0; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warning);
+  border-radius: 8px; font-size: 13px; }
+.notes p { margin: 2px 0; }
+
+/* Panels */
+.panel { padding: 14px 16px 10px; min-width: 0; }
+.ptitle { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: flex-end; margin-bottom: 6px; }
+.ptitle p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+
+/* Measure cards (click one to show it below) */
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.card .lab { font-size: 12px; color: var(--text-2); }
+.mrow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; min-width: 0; }
+.mrow i { flex: none; width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.mrow .mn { color: var(--text-2); white-space: nowrap; }
+.mrow b { font-size: 18px; font-weight: 700; margin-left: auto; }
+.mrow .mp { margin-left: auto; font-size: 11.5px; color: var(--text-2); text-align: right; white-space: nowrap; }
+
+/* Detail panel: two charts, legend, table */
+.chart { width: 100%; height: 380px; }
+details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--text-2); font-weight: 600; }
+.note { font-size: 12px; }
+
+/* When calls come in: one heat map per practice */
+.heats { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 8px 20px; }
+.heat { min-width: 0; }
+.heat h3 { margin: 6px 0 0; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.heat h3 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.heatchart { width: 100%; height: 280px; }
+.waitchart { width: 100%; height: 340px; }
+
+/* Narrower screens: stack things */
+@media (max-width: 1080px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heats { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { .charts { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } }
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .card { padding: 10px 11px 6px; }
+  .card .val { font-size: 22px; }
+  .card .spark { height: 30px; }
+}
+</style>
+
+<!-- ================================================================ PAGE LAYOUT
+     Empty boxes with ids; the script below fills them in. -->
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Telephony benchmarking · Practice <span id="gpCode"></span></div>
+      <h1 id="gpName"></h1>
+      <div class="sub" id="gpIcb"></div>
+    </div>
+    <div class="meta">
+      <div><b id="rangeAll"></b></div>
+      <div><a href="https://digital.nhs.uk/data-and-information/publications/statistical/cloud-based-telephony-data-in-general-practice" target="_blank" rel="noopener">NHS England, Cloud Based Telephony Data in General Practice</a> (official statistics in development) · <a href="https://digital.nhs.uk/data-and-information/publications/statistical/patients-registered-at-a-gp-practice" target="_blank" rel="noopener">Patients Registered at a GP Practice</a></div>
+      <div class="dates" id="dates"></div>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Choose what to compare">
+    <div class="ctl"><label class="label" for="practiceSel">Practice</label><select id="practiceSel"></select></div>
+    <div class="ctl"><span class="label" id="cmpL">Compare with</span>
+      <div class="seg" role="group" aria-labelledby="cmpL" id="segCmp">
+        <button type="button" data-v="england">England</button><button type="button" data-v="icb">ICB</button>
+      </div>
+    </div>
+    <div class="ctl"><label class="label" for="monthSel">Month</label><select id="monthSel"></select></div>
+    <div class="ctl"><label class="label" for="fromM">Trend from</label><select id="fromM"></select></div>
+    <div class="ctl"><label class="label" for="toM">to</label><select id="toM"></select></div>
+  </section>
+
+  <section class="notes" id="notes" role="status" hidden></section>
+
+  <section class="cards" id="cards" aria-label="Measures"></section>
+
+  <section class="panel" aria-labelledby="detailH">
+    <div class="ptitle"><div><h2 id="detailH"></h2><p id="detailSub"></p></div></div>
+    <div class="charts">
+      <div><h3 class="label">Over time</h3><div id="trendChart" class="chart"></div></div>
+      <div><h3 class="label" id="rankH"></h3><div id="rankChart" class="chart"></div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <details><summary id="tableSum"></summary><div class="tablewrap" id="table"></div></details>
+  </section>
+
+  <section class="panel" aria-labelledby="heatH">
+    <div class="ptitle">
+      <div><h2 id="heatH">When calls come in</h2><p id="heatSub"></p></div>
+      <div class="seg" role="group" aria-label="Show" id="segHeat">
+        <button type="button" data-v="calls">Calls a day</button><button type="button" data-v="missed">Missed</button>
+      </div>
+    </div>
+    <div class="heats" id="heats"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="waitH">
+    <div class="ptitle">
+      <div><h2 id="waitH">How long callers waited</h2><p id="waitSub"></p></div>
+      <div class="seg" role="group" aria-label="Show" id="segWait">
+        <button type="button" data-v="answeredWait">Answered calls</button><button type="button" data-v="missedWait">Missed calls</button><button type="button" data-v="length">Call length</button>
+      </div>
+    </div>
+    <div id="waitChart" class="waitchart"></div>
+    <div class="legend" id="waitLegend"></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+/*__SHARED_JS__*/
+/* 1. DATA AND SMALL TOOLS
+   B is the bundle of data from data_processing/step3_make_bundle.py (benchmark_bundle.json):
+   months, practices, the measures as month x practice grids, the ICB group, the comparison
+   groups' wait buckets (pooled), and for the page's own practices their detail (profile, buckets,
+   participation status). */
+const B = /*__DATA__*/null;
+const months = B.months;
+// The practices being looked at (SEL), each drawn in its own colour; ME is the first, NAME
+// what the page calls them.
+let SEL = [B.self], ME = B.self, NAME = B.practice.name;
+const shortName = i => B.practices[i][1].replace(/\s+(medical practice|medical centre|medical center|health centre|surgery|practice)$/i, "");
+const codeIndex = new Map(B.practices.map((p, i) => [p[0], i]));
+const nameOf = code => codeIndex.has(code) ? B.practices[codeIndex.get(code)][1] : code;
+
+
+/* ================================================================ 2. MEASURES AND COMPARISON GROUPS */
+const MEAS = {
+  calls:    { label: "Inbound calls", pct: false },
+  rate:     { label: "Calls per 1,000 patients", pct: false },
+  answered: { label: "Answered", pct: true },
+  quick:    { label: "Answered within 2 minutes", pct: true, of: "of answered calls" },
+  missed:   { label: "Missed", pct: true },
+  ivr:      { label: "Ended in the phone menu", pct: true },
+  callback: { label: "Callback requested", pct: true },
+};
+// Show a figure: percentages to 1 decimal place, calls and per 1,000 as whole numbers (halves round up)
+const fmt = (meas, v) => v == null ? "–" : MEAS[meas].pct ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%"
+  : nf.format(Math.round(v + 1e-9));
+
+const ALL = B.practices.map((_, i) => i);
+const groupMembers = g => g === "england" ? ALL : B.icb;
+const groupName = (g, long) => g === "england" ? "England" : long ? B.practice.icbName + " ICB" : "ICB";
+
+// A group's figures for one month and measure. The practices shown are left out of the median and ranking.
+function groupStats(m, meas, g) {
+  const row = B[meas][m] || [];
+  const vals = groupMembers(g).filter(i => !SEL.includes(i)).map(i => row[i]).filter(v => v != null).sort((a, b) => a - b);
+  const n = vals.length;
+  const who = SEL.map(i => {
+    const v = row[i] ?? null;
+    return { i, v, higherThan: v == null || !n ? null : vals.filter(x => x < v).length / n,
+                   lowerThan: v == null || !n ? null : vals.filter(x => x > v).length / n };
+  });
+  return { n, vals, who, me: who[0].v, med: quantile(vals, .5), p25: quantile(vals, .25), p75: quantile(vals, .75),
+    higherThan: who[0].higherThan, lowerThan: who[0].lowerThan };
+}
+
+/* ================================================================ 3. PAGE STATE AND CONTROLS */
+const MEASURES = Object.keys(MEAS);
+const lastWithData = (() => {
+  for (let m = months.length - 1; m >= 0; m--) if (B.choices.some(i => B.calls[m][i] != null)) return m;
+  return months.length - 1;
+})();
+const firstWithData = (() => {
+  for (let m = 0; m < months.length; m++) if (B.choices.some(i => B.calls[m][i] != null)) return m;
+  return 0;
+})();
+const state = { cmp: B.icb.length > 1 ? "icb" : "england", measure: MEASURES[0], month: lastWithData,
+                from: firstWithData, to: lastWithData, heat: "calls", wait: "answeredWait" };
+const trendMonths = () => Array.from({ length: state.to - state.from + 1 }, (_, j) => state.from + j);
+
+function setup() {
+  $("gpIcb").textContent = B.practice.icbName + " ICB";
+  B.choices.forEach(i => $("practiceSel").add(new Option(B.practices[i][1], i)));
+  if (B.choices.length > 1)
+    $("practiceSel").add(new Option(B.choices.length === 2 ? "Both practices" : `All ${B.choices.length} practices`, "all"));
+  $("practiceSel").value = ME;
+  $("practiceSel").onchange = e => {
+    SEL = e.target.value === "all" ? B.choices.slice() : [+e.target.value];
+    ME = SEL[0];
+    NAME = SEL.length > 1 ? andList(SEL.map(shortName)) : B.practices[ME][1];
+    render();
+  };
+  $("rangeAll").textContent = fmtMonth(months[0]) + " to " + fmtMonth(months[months.length - 1]);
+  $("dates").textContent = datesText(B.dates);
+
+  months.forEach((m, i) => ["monthSel", "fromM", "toM"].forEach(id => $(id).add(new Option(fmtMonth(m), i))));
+  const sync = () => { $("monthSel").value = state.month; $("fromM").value = state.from; $("toM").value = state.to; };
+  sync();
+  $("monthSel").onchange = e => { state.month = +e.target.value; render(); };
+  $("fromM").onchange = e => { state.from = +e.target.value; if (state.from > state.to) state.to = state.from; sync(); render(); };
+  $("toM").onchange = e => { state.to = +e.target.value; if (state.to < state.from) state.from = state.to; sync(); render(); };
+
+  $("segCmp").querySelectorAll("button").forEach(b => b.onclick = () => { state.cmp = b.dataset.v; render(); });
+  $("segHeat").querySelectorAll("button").forEach(b => b.onclick = () => { state.heat = b.dataset.v; render(); });
+  $("segWait").querySelectorAll("button").forEach(b => b.onclick = () => { state.wait = b.dataset.v; render(); });
+
+  $("cards").innerHTML = MEASURES.map(k => `<button type="button" class="card" data-m="${k}">
+      <span class="lab">${esc(MEAS[k].label)}</span><span class="val" id="v_${k}"></span>
+      <span class="cmp" id="c_${k}"></span><span class="pos" id="p_${k}"></span>
+      <span class="spark" id="s_${k}"></span><span class="hint" id="h_${k}"></span></button>`).join("");
+  $("cards").querySelectorAll(".card").forEach(c => c.onclick = () => { state.measure = c.dataset.m; render(); });
+}
+
+function heading() {
+  $("gpCode").textContent = SEL.map(i => B.practices[i][0]).join(" · ");
+  $("gpName").textContent = NAME;
+  document.title = NAME + " Telephony Benchmarking";
+  ["segCmp", "segHeat", "segWait"].forEach(id => $(id).querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.v === { segCmp: state.cmp, segHeat: state.heat, segWait: state.wait }[id])));
+}
+
+/* 4. WHY A PRACTICE HAS NO FIGURES: from NHS England's participation list (the newest one) */
+function whyNone(i, m) {
+  const d = B.detail[i], s = d && d.status, name = esc(B.practices[i][1]), when = fmtMonth(months[m]);
+  const asOf = s ? ` (NHS England's participation list, ${fmtMonth(s.month)})` : "";
+  if (d && d.buckets[m]) return `${name}'s calls in ${when} are left out of the comparisons: fewer than ${nf.format(B.rules.minCalls)} calls, `
+    + `or calls on fewer than ${B.rules.minDays} weekdays.`;
+  if (s && s.shared && s.shared.length) return `${name} shares a phone account with ${esc(andList(s.shared.map(nameOf)))}, `
+    + `so NHS England can't split its calls from theirs and doesn't publish them${asOf}.`;
+  if (s && s.listed && !s.agreed) return `${name} hasn't agreed to share its phone data${asOf}.`;
+  if (s && s.listed && !s.included) return `${name} agreed to take part, but its data wasn't published: its supplier hadn't sent it, `
+    + `or it didn't pass NHS England's checks${asOf}.`;
+  if (s && !s.listed) return `${name} isn't on NHS England's participation list${asOf}.`;
+  const first = months.findIndex((_, k) => B.calls[k][i] != null);
+  if (first > m) return `No phone data for ${name} in ${when}: its figures start in ${fmtMonth(months[first])}.`;
+  return `No phone data for ${name} in ${when}.`;
+}
+function notes() {
+  const lines = SEL.filter(i => B.calls[state.month][i] == null).map(i => `<p>${whyNone(i, state.month)}</p>`);
+  $("notes").hidden = !lines.length;
+  $("notes").innerHTML = lines.join("");
+}
+
+/* 5. MEASURE CARDS */
+function cards() {
+  MEASURES.forEach(k => {
+    const st = groupStats(state.month, k, state.cmp), v = $("v_" + k);
+    if (SEL.length > 1) {
+      v.className = "val multi";
+      v.innerHTML = st.who.map((w, j) => `<span class="mrow"><i style="background:${colourOf(j)}"></i>`
+        + `<span class="mn">${esc(shortName(w.i))}</span><b>${fmt(k, w.v)}</b><span class="mp">${esc(position(w))}</span></span>`).join("");
+      $("p_" + k).textContent = "";
+    } else {
+      v.className = "val";
+      v.textContent = fmt(k, st.me);
+      $("p_" + k).textContent = position(st);
+    }
+    $("c_" + k).innerHTML = st.med == null ? "No comparison" : `${groupName(state.cmp)} median <b>${fmt(k, st.med)}</b>`;
+    $("h_" + k).textContent = MEAS[k].of || (MEAS[k].pct ? "of inbound calls" : k === "rate" ? "in the month" : "");
+    document.querySelector(`.card[data-m="${k}"]`).setAttribute("aria-pressed", k === state.measure);
+    const R = trendMonths();
+    drawSparkline("s_" + k, R.map(i => months[i]), R.map(m => groupStats(m, k, state.cmp)));
+  });
+}
+
+/* 6. DETAIL PANEL (the chosen measure) */
+function detail() {
+  const meas = state.measure, g = state.cmp, m = state.month;
+  const st = groupStats(m, meas, g);
+  $("detailH").textContent = MEAS[meas].label + (MEAS[meas].of ? " " + MEAS[meas].of : MEAS[meas].pct ? " (of inbound calls)" : "");
+  $("detailSub").textContent = `vs ${groupName(g, true)} · ${nf.format(st.n)} practices with figures in ${fmtMonth(months[m])}`;
+  $("rankH").textContent = `In ${fmtMonth(months[m])}`;
+  trendChart(meas, g);
+  rankChart(meas, g, st);
+  table(meas, g);
+}
+
+function trendChart(meas, g) {
+  const R = trendMonths(), x = R.map(i => months[i]), S = R.map(m => groupStats(m, meas, g));
+  const pct = MEAS[meas].pct, hv = pct ? "%{y:.1%}" : "%{y:,.0f}", band = rgba(css("--grey"), 0.35);
+  const traces = [
+    { x, y: S.map(s => s.p75), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+    { x, y: S.map(s => s.p25), type: "scatter", mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: band,
+      customdata: S.map(s => [s.p25, s.p75]),
+      hovertemplate: `Middle 50%: ${pct ? "%{customdata[0]:.1%}–%{customdata[1]:.1%}" : "%{customdata[0]:,.0f}–%{customdata[1]:,.0f}"}<extra></extra>` },
+    { x, y: S.map(s => s.med), type: "scatter", mode: "lines+markers", line: { color: css("--text"), width: 2, dash: "dash" },
+      marker: { size: 4, color: css("--text") }, hovertemplate: `Median: ${hv}<extra></extra>` },
+  ];
+  SEL.forEach((i, j) => traces.push({ x, y: S.map(s => s.who[j].v), type: "scatter", mode: "lines+markers",
+    line: { color: colourOf(j), width: 2.5 }, marker: { size: 6, color: colourOf(j) },
+    hovertemplate: `${esc(SEL.length > 1 ? shortName(i) : NAME)}: ${hv}<extra></extra>` }));
+  const shapes = state.month >= state.from && state.month <= state.to ? [{ type: "line", xref: "x", yref: "paper",
+    x0: months[state.month], x1: months[state.month], y0: 0, y1: 1, line: { color: css("--line"), width: 1 } }] : [];
+  const w = $("trendChart").clientWidth;
+  Plotly.react("trendChart", traces, layout({
+    xaxis: dateAxis({ dtick: R.length > 30 || w < 420 ? "M6" : w < 620 ? "M4" : "M2" }),
+    yaxis: valueAxis({ tickformat: pct ? ".0%" : ",", rangemode: "tozero" }),
+    hovermode: "x unified", showlegend: false, shapes,
+  }), PLOT_OPTIONS);
+  $("legend").innerHTML = SEL.map((i, j) => `<span><i class="ln" style="border-color:${colourOf(j)}"></i>${esc(B.practices[i][1])}</span>`).join("")
+    + `<span><i class="ln dash" style="border-color:${css("--text")}"></i>${esc(groupName(g))} median</span>`
+    + `<span><i style="background:${band}"></i>Middle 50%</span>`
+    + `<span><i style="background:${css("--grey")};border-radius:50%;width:8px;height:8px"></i>Other practices</span>`;
+}
+
+function rankChart(meas, g, st) {
+  const row = B[meas][state.month] || [], hv = v => fmt(meas, v);
+  drawRankChart("rankChart", { row, st, hv, others: groupMembers(g).filter(i => !SEL.includes(i) && row[i] != null),
+    label: i => `${esc(B.practices[i][1])}: ${hv(row[i])}`, name: w => SEL.length > 1 ? shortName(w.i) : NAME,
+    tickformat: MEAS[meas].pct ? ".0%" : ",", notNegative: true });
+}
+
+function table(meas, g) {
+  const m = state.month, row = B[meas][m] || [], england = g === "england";
+  $("tableSum").textContent = england ? "Table: top and bottom 25" : "Table";
+  let list = (england ? ALL : [...groupMembers(g), ...SEL]).filter((i, k, a) => a.indexOf(i) === k && row[i] != null)
+    .sort((a, b) => row[b] - row[a]);
+  const rank = new Map(list.map((i, k) => [i, k + 1]));
+  if (england) { const keep = new Set([...list.slice(0, 25), ...list.slice(-25), ...SEL]); list = list.filter(i => keep.has(i)); }
+  let prev = 0;
+  const body = list.map(i => {
+    const r = rank.get(i), gap = england && prev && r - prev > 1 ? `<tr><td colspan="3">…</td></tr>` : "";
+    const j = SEL.indexOf(i), dot = j >= 0 && SEL.length > 1 ? `<i class="dot" style="background:${colourOf(j)}"></i>` : "";
+    prev = r;
+    return `${gap}<tr class="${j >= 0 ? "me" : ""}"><td>${r}</td><td>${dot}${esc(B.practices[i][1])} <span class="code">${B.practices[i][0]}</span></td>`
+      + `<td>${fmt(meas, row[i])}</td></tr>`;
+  }).join("");
+  $("table").innerHTML = `<table><thead><tr><th>Rank</th><th>Practice</th><th>${esc(MEAS[meas].label)}</th></tr></thead>`
+    + `<tbody>${body}</tbody></table><p class="note">${nf.format(rank.size)} practices, ${fmtMonth(months[m])}</p>`;
+}
+
+/* 7. WHEN CALLS COME IN: a heat map per practice, days of the week x time of day, for the month.
+   Each practice's profile is [calls in each weekday x band cell ..., missed calls in each ...],
+   weekday 0 = Monday. "Calls a day" is the calls in a cell over the number of those weekdays in
+   the month; "Missed" is missed calls over calls (left blank under 20 calls). */
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const BAND_LABELS = { "00:00-05:59": "Before 6am", "06:00-07:59": "6–8am", "08:00-09:59": "8–10am", "10:00-11:59": "10am–12",
+  "12:00-13:59": "12–2pm", "14:00-15:59": "2–4pm", "16:00-17:59": "4–6pm", "18:00-18:29": "6–6.30pm", "18:30-23:59": "After 6.30pm" };
+function weekdaysIn(month) {   // how many Mondays ... Sundays the month has
+  const d = new Date(month + "T00:00:00Z"), out = new Array(7).fill(0), m0 = d.getUTCMonth();
+  for (; d.getUTCMonth() === m0; d.setUTCDate(d.getUTCDate() + 1)) out[(d.getUTCDay() + 6) % 7]++;
+  return out;
+}
+function heats() {
+  const m = state.month, nb = B.bands.length, cells = 7 * nb, count = weekdaysIn(months[m]), missed = state.heat === "missed";
+  $("heatSub").textContent = (missed ? "Share of calls missed" : "Average inbound calls on each day of the week")
+    + ` by time of day, ${fmtMonth(months[m])}`;
+  const box = $("heats");
+  box.innerHTML = SEL.map((i, j) => `<div class="heat"><h3><i style="background:${colourOf(j)}"></i>${esc(B.practices[i][1])}</h3>`
+    + `<div class="heatchart" id="heat_${j}"></div></div>`).join("");
+  SEL.forEach((i, j) => {
+    const p = B.detail[i] && B.detail[i].profile[m];
+    if (!p) { $("heat_" + j).innerHTML = `<p class="note">No phone data for ${fmtMonth(months[m])}.</p>`; $("heat_" + j).style.height = "auto"; return; }
+    const z = [], text = [];
+    for (let w = 0; w < 7; w++) {
+      const row = [], tr = [];
+      for (let b = 0; b < nb; b++) {
+        const k = w * nb + b, c = p[k], mi = p[cells + k];
+        const v = missed ? (c >= 20 ? mi / c : null) : count[w] ? c / count[w] : null;
+        row.push(v);
+        tr.push(v == null || (!missed && v < 0.05) ? "" : missed ? Math.round(v * 100) + "%" : v >= 10 ? nf.format(Math.round(v)) : v.toFixed(1));
+      }
+      z.push(row); text.push(tr);
+    }
+    const hover = missed ? "%{y} %{x}: %{text} missed<extra></extra>" : "%{y} %{x}: %{text} calls a day<extra></extra>";
+    Plotly.react("heat_" + j, [{ type: "heatmap", x: B.bands.map(b => BAND_LABELS[b] || b), y: DAYS, z, text,
+      texttemplate: "%{text}", textfont: { size: 11 }, hovertemplate: hover, xgap: 2, ygap: 2,
+      colorscale: [[0, "#f0f4f5"], [1, missed ? css("--critical") : css("--blue")]], zmin: 0, showscale: false }],
+      layout({ margin: { l: 40, r: 4, t: 4, b: 48 }, xaxis: { fixedrange: true, tickangle: -30 },
+               yaxis: { autorange: "reversed", fixedrange: true } }), PLOT_OPTIONS);
+  });
+}
+
+/* 8. HOW LONG CALLERS WAITED: the share of answered (or missed) calls in each wait, or of answered
+   calls in each call length, for the practices shown and the comparison group's calls added up. */
+const BUCKET_LABELS = { "0": "0 s", "0_10": "Up to 10 s", "11_30": "11–30 s", "1_30": "Up to 30 s", "31_60": "31–60 s",
+  "61_90": "61–90 s", "91_120": "91–120 s", "121_180": "2–3 min", "181_240": "3–4 min", "241_300": "4–5 min", ">300": "Over 5 min" };
+function waits() {
+  const m = state.month, kind = state.wait, keys = Object.keys(B.buckets);
+  const start = keys.slice(0, keys.indexOf(kind)).reduce((a, k) => a + B.buckets[k].length, 0), labels = B.buckets[kind];
+  const pick = arr => arr ? arr.slice(start, start + labels.length) : null;
+  const shares = arr => { if (!arr) return null; const t = arr.reduce((a, b) => a + b, 0); return t ? arr.map(v => v / t) : null; };
+  const x = labels.map(b => BUCKET_LABELS[b] || b);
+  const pooled = B.pooled[state.cmp === "england" ? "england" : "icb"][m];
+  const traces = [];
+  const g = shares(pick(pooled));
+  if (g) traces.push({ type: "bar", name: groupName(state.cmp) + " (all calls)", x, y: g, marker: { color: css("--grey") },
+    hovertemplate: `${esc(groupName(state.cmp))}: %{y:.1%}<extra></extra>` });
+  SEL.forEach((i, j) => {
+    const s = shares(pick(B.detail[i] && B.detail[i].buckets[m]));
+    if (s) traces.push({ type: "bar", name: B.practices[i][1], x, y: s, marker: { color: colourOf(j) },
+      hovertemplate: `${esc(SEL.length > 1 ? shortName(i) : NAME)}: %{y:.1%}<extra></extra>` });
+  });
+  const what = { answeredWait: "Answered calls by how long the caller waited before an answer",
+                 missedWait: "Missed calls by how long the caller waited before hanging up (or leaving a voicemail)",
+                 length: "Answered calls by how long the call lasted" }[kind];
+  $("waitSub").textContent = `${what}, ${fmtMonth(months[m])}`;
+  Plotly.react("waitChart", traces, layout({ barmode: "group", bargap: 0.25, showlegend: false, hovermode: "x unified",
+    xaxis: { fixedrange: true, linecolor: css("--line") }, yaxis: valueAxis({ tickformat: ".0%", rangemode: "tozero" }) }), PLOT_OPTIONS);
+  $("waitLegend").innerHTML = traces.map(t => `<span><i style="background:${t.marker.color}"></i>${esc(t.name)}</span>`).join("")
+    || `<span>No phone data for ${fmtMonth(months[m])}.</span>`;
+}
+
+/* 9. DRAW EVERYTHING: every button and drop-down calls render() */
+function render() { heading(); notes(); cards(); detail(); heats(); waits(); }
+
+const downloadOptions = () => ({
+  topic: "telephony", period: "Month", codes: SEL.map(i => B.practices[i][0]), cmp: groupName(state.cmp),
+  names: SEL.map(i => `${B.practices[i][1]} (${B.practices[i][0]})`), compared: groupName(state.cmp, true),
+  periods: months.map((m, k) => ({ label: m.slice(0, 7), k })),
+  measures: MEASURES.map(k => ({ label: MEAS[k].label, pct: MEAS[k].pct, stats: m => groupStats(m, k, state.cmp) })),
+});
+setup();
+addDownload(downloadOptions);
+render();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+</script>
